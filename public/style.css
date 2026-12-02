@@ -507,3 +507,40 @@
   .mini-btn.danger-mini{border-color:rgba(216,74,74,.7); color:#ffd9d9; background:linear-gradient(180deg, #8c3535, #672626)}
   .presenter-status{margin:8px 0 0; font-size:.85rem; color:var(--gold-bright); min-height:1.3em}
   .hidden{display:none !important}
+
+  /* ---------- FS-POPOUT-2026-12-02: expand arrow, about page, companion pop-out ---------- */
+  .about-link{margin:10px 0 0; font-size:.88rem; text-align:center}
+  .about-link a{color:var(--blue-bright); font-weight:600}
+  .about-head{margin:26px 0 8px}
+  .about-head h1{font-size:1.7rem; line-height:1.4; margin:0 0 8px}
+  .about-head .lead{color:var(--ink-soft); margin:0 0 16px}
+  .about-head .pill-btn{text-decoration:none; display:inline-block}
+  /* Obvious expand arrow on the stage: visible whenever a colleague shares. */
+  .expand-btn{
+    position:absolute; top:12px; inset-inline-end:12px; z-index:14;
+    display:none; align-items:center; gap:7px; min-height:40px; padding:6px 14px;
+    border-radius:999px; font-weight:700; font-size:.9rem; color:#fff;
+    border:1px solid rgba(227,200,120,.75);
+    background:linear-gradient(180deg, rgba(201,162,75,.92), rgba(141,105,32,.92));
+    box-shadow:0 8px 20px rgba(0,0,0,.5), 0 0 14px rgba(201,162,75,.35), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .expand-btn.show{display:inline-flex}
+  .expand-btn:hover{transform:translateY(-1px)}
+  .expand-btn:active{transform:scale(.97)}
+  .expand-btn span[aria-hidden="true"]{font-size:1.15rem; line-height:1}
+  /* Companion pop-out window (body.popout): stage + filmstrip only. */
+  .popout-bar{display:none}
+  body.popout .popout-bar{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-s);
+    padding:8px 12px; margin-bottom:12px;
+  }
+  .popout-title{font-weight:700; font-size:.95rem}
+  .popout-count{color:var(--ink-soft); font-size:.88rem}
+  .popout-chips{display:inline-flex; flex-wrap:wrap; gap:6px}
+  .popout-spacer{flex:1}
+  body.popout .layout{grid-template-columns:1fr}
+  body.popout aside, body.popout .toolbar, body.popout .presenter-panel,
+  body.popout .alone-card, body.popout .p2p-note, body.popout footer{display:none !important}
+  body.popout .stage{height:calc(100vh - 250px); min-height:300px; aspect-ratio:auto}
+  @media (max-width:640px){ body.popout .stage{height:calc(100vh - 230px)} }

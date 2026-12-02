@@ -27,6 +27,16 @@
   var stageInner = $("stageInner");
   var stageCard = document.querySelector(".stage-card");
   var stageZoom = 1, ZOOM_MIN = 0.5, ZOOM_MAX = 3, ZOOM_STEP = 0.25;
+  /* FS-POPOUT-2026-12-02: companion pop-out window (?popout=1). It joins the
+     same room as an invisible observer: no camera/mic/share, no presence
+     announcements, never listed for the others — it only receives tracks
+     (via 'want' requests) and pointers/draw on the shared screen. The user
+     resizes the pop-out like any browser window; its stage has the same
+     zoom/theatre controls as the main window. */
+  var urlParams = new URLSearchParams(window.location.search || "");
+  var isCompanion = urlParams.get("popout") === "1";
+  if (isCompanion) document.body.classList.add("popout");
+  var companionWantAt = {};
 
   var user = { name: "", email: "" };
   var roomCode = "";
@@ -77,6 +87,8 @@
        the one who needs it — the sharer zooms his own screen in his app). */
     var zt = $("zoomToolbar");
     if (zt) zt.classList.toggle("show", !!remoteShareStream);
+    var xb = $("expandStageBtn");
+    if (xb) xb.classList.toggle("show", !!remoteShareStream);
     updatePresenterPanel();
     layoutPointers();
   }
@@ -277,6 +289,18 @@
     wantLog[key] = { n: st.n + 1, at: now };
     roomSend({ type: "want", kind: kind, to: peerId });
   }
+  /* Companion re-ask: ask one real peer for all three kinds. Throttled to
+     one ask per kind+peer every 5s, with NO 6-attempt cap — the companion
+     may need to ask again much later, when the sharer starts sharing. */
+  function wantAllFrom(peerId){
+    if (!peerId || peerId === clientId) return;
+    ["share", "cam", "mic"].forEach(function(k){
+      var key = k + "|" + peerId, now = Date.now();
+      if (now - (companionWantAt[key] || 0) < 5000) return;
+      companionWantAt[key] = now;
+      roomSend({ type: "want", kind: k, to: peerId });
+    });
+  }
   function stampMsg(msg){
     msg.from = clientId; msg.name = user.name; msg.code = roomCode; msg.at = Date.now();
     return msg;
@@ -345,9 +369,27 @@
       ra.className = "avatar " + peerColor(remoteSrc.cam);
     }
     if (shareStream) updatePresenterChips();
+    if (isCompanion) renderPopoutChips(ids);
     refreshShareWait();
   }
+  /* Companion pop-out: who is in the room, as small avatar chips. */
+  function renderPopoutChips(ids){
+    var chipsEl = $("popoutChips"); if (!chipsEl) return;
+    chipsEl.innerHTML = "";
+    function chip2(name, id){
+      var c = document.createElement("span"); c.className = "p-chip";
+      var av = document.createElement("span");
+      av.className = "avatar " + peerColor(id || clientId);
+      av.textContent = (name || "؟").trim().charAt(0) || "؟";
+      var t = document.createElement("span"); t.textContent = name || "مشارك";
+      c.appendChild(av); c.appendChild(t); chipsEl.appendChild(c);
+    }
+    chip2(user.name || "أنت", clientId);
+    (ids || []).forEach(function(id){ chip2((peers[id] && peers[id].name) || "مشارك", id); });
+    var pc = $("popoutCount"); if (pc) pc.textContent = "في الغرفة: " + (1 + (ids || []).length);
+  }
   function announcePresence(extra){
+    if (isCompanion) return; /* companions are invisible: never announce presence */
     var msg = { type: "presence", sharing: !!shareStream, cam: !!camStream };
     if (extra) for (var k in extra) msg[k] = extra[k];
     roomSend(msg);
@@ -486,6 +528,12 @@
       });
     }
     renderPeers();
+    /* Companion: a peer just announced it is sharing / on camera — ask for
+       the tracks. This covers a sharer who starts sharing AFTER the
+       companion joined (re-asks are throttled inside wantAllFrom). */
+    if (isCompanion && (d.sharing || d.cam)){
+      if ((d.sharing && !remoteShareStream) || (d.cam && !remoteCamStream)) wantAllFrom(d.from);
+    }
     if (d.type === "hello") announcePresence();
     if (isNew){
       /* Push any live local streams straight to the newcomer over the mesh —
@@ -508,17 +556,25 @@
   function setupRoomSync(){
     teardownRoomSync(false);
     peers = {}; seenChat = {}; renderPeers();
-    if ("BroadcastChannel" in window){
-      try {
-        bc = new BroadcastChannel("tfs-meeting-" + roomCode);
-        bc.onmessage = function(ev){ handleRoomData(ev.data || {}); };
-      } catch(e){ bc = null; }
+    if (isCompanion){
+      /* Companion: WebSocket mesh ONLY. No BroadcastChannel (same-browser
+         tabs would see it as a member), no hello, no presence heartbeat —
+         the server still tells it who is here and relays everything. */
+      pruneInt = setInterval(prunePeers, 3000);
+      shareWaitInt = setInterval(refreshShareWait, 1500);
+    } else {
+      if ("BroadcastChannel" in window){
+        try {
+          bc = new BroadcastChannel("tfs-meeting-" + roomCode);
+          bc.onmessage = function(ev){ handleRoomData(ev.data || {}); };
+        } catch(e){ bc = null; }
+      }
+      bcPost({ type: "hello", sharing: false, cam: false });
+      announcePresence();
+      heartbeatInt = setInterval(function(){ announcePresence({ type: "heartbeat" }); prunePeers(); }, 3000);
+      pruneInt = setInterval(prunePeers, 3000);
+      shareWaitInt = setInterval(refreshShareWait, 1500);
     }
-    bcPost({ type: "hello", sharing: false, cam: false });
-    announcePresence();
-    heartbeatInt = setInterval(function(){ announcePresence({ type: "heartbeat" }); prunePeers(); }, 3000);
-    pruneInt = setInterval(prunePeers, 3000);
-    shareWaitInt = setInterval(refreshShareWait, 1500);
     startMeshRoom();
   }
   function teardownRoomSync(announceLeave){
@@ -642,12 +698,15 @@
           if (micStream && micOn) startOutgoing(k, micStream, "mic");
         }
       });
+      /* Companion: ask every real peer for their tracks (it has none to push). */
+      if (isCompanion) Object.keys(peers).forEach(function(k){ wantAllFrom(k); });
       return;
     }
     if (d.type === "peer-joined"){
       var pj = d.peer || {};
       upsertServerPeer(pj.id, pj.name, false);
       announcePresence();
+      if (isCompanion && pj.id) wantAllFrom(pj.id);
       return;
     }
     if (d.type === "peer-left"){
@@ -728,7 +787,7 @@
     ws.onopen = function(){
       if (!meshActive) return;
       wsBackoff = 1000;
-      wsSend({ type: "join", room: roomCode, name: user.name, email: user.email });
+      wsSend({ type: "join", room: roomCode, name: user.name, email: user.email, role: isCompanion ? "companion" : "member" });
     };
     ws.onmessage = function(ev){
       if (!meshActive) return;
@@ -764,7 +823,10 @@
   }
   function sendSignal(target, kind, sig, data){
     var peer = peers[target];
-    var toSid = peer && peer.sid ? peer.sid : (peer && peer.viaWs ? target : "");
+    /* Fall back to the target id itself: it may be a server id we never
+       upserted — an invisible companion asking for a re-push. The server
+       routes by id and drops unknown ids harmlessly, so this is safe. */
+    var toSid = peer && peer.sid ? peer.sid : target;
     if (!toSid || !wsConn || wsConn.readyState !== 1) return;
     var out = { to: toSid, kind: kind };
     if (sig === "offer"){ out.type = "offer"; out.sdp = data && data.sdp; }
@@ -997,6 +1059,10 @@
   function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
   function enterRoom(name, email, code){
     user.name = name; user.email = email; roomCode = normalizeCode(code) || String(code || "").toUpperCase();
+    /* Remember who I am, so the companion pop-out can rejoin the same room
+       without asking for name/email again. */
+    try { localStorage.setItem("tfs-identity", JSON.stringify({ name: name, email: email, room: roomCode })); } catch(e){}
+    var prc = $("popoutRoomCode"); if (prc) prc.textContent = roomCode;
     /* Put the room in the address bar, so the link the user copies from now on
        carries this exact room and opens the same room on the other device. */
     try {
@@ -1048,6 +1114,20 @@
     var okCode = fieldValid($("fCode"), normalizeCode(code).length >= 4);
     if (okName && okEmail && okCode) enterRoom(name, email, normalizeCode(code));
   });
+  /* FS-POPOUT-2026-12-02: companion auto-join. With a stored identity the
+     pop-out joins straight into the room (no lobby); without one, the lobby
+     stays visible with the room code prefilled from the link, and the user
+     joins once with name/email. */
+  (function popoutAutoJoin(){
+    if (!isCompanion) return;
+    var code = normalizeCode(urlParams.get("room") || urlParams.get("code") || "");
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem("tfs-identity") || "null"); } catch(e){}
+    if (code && saved && saved.name && saved.email){
+      enterRoom(saved.name, saved.email, code);
+      setPointer(true);
+    }
+  })();
   ["inName","inEmail","inCode"].forEach(function(id){
     $(id).addEventListener("input", function(){ $(id).closest(".field").classList.remove("invalid"); });
   });
@@ -1216,6 +1296,7 @@
 
   /* ---------- screen share ---------- */
   function startShare(){
+    if (isCompanion){ say("النافذة المرافقة للمشاهدة فقط — شارك شاشتك من النافذة الرئيسية للاجتماع."); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
       failAlert("share", "مشاركة الشاشة غير متاحة بهاي النافذة",
@@ -1346,9 +1427,16 @@
     stageCard.classList.toggle("theatre", !!on);
     var tl = $("theatreLabel");
     if (tl) tl.textContent = on ? "خروج من المسرح" : "مسرح";
+    var xl = $("expandStageLabel");
+    if (xl) xl.textContent = on ? "تصغير" : "تكبير الشاشة";
+    var xb2 = $("expandStageBtn");
+    if (xb2) xb2.setAttribute("aria-label", on ? "تصغير الشاشة" : "تكبير الشاشة");
     if (on) say("وضع المسرح: المسرح يملأ النافذة كلها — اضغط «خروج من المسرح» أو نقرة مزدوجة على الشاشة للرجوع.");
   }
   $("zoomTheatreBtn").addEventListener("click", function(){
+    setTheatre(!stageCard.classList.contains("theatre"));
+  });
+  $("expandStageBtn").addEventListener("click", function(){
     setTheatre(!stageCard.classList.contains("theatre"));
   });
   stage.addEventListener("dblclick", function(e){
@@ -1363,12 +1451,35 @@
      PiP uses the share-preview video: on desktop Chrome/Edge it becomes
      a floating OS window, so the shared content stays visible when the
      sharer switches to another app/tab. On failure the user gets a clear
-     Arabic message, never silence.
-     NOTE (optional popup observer — SKIPPED): a second window joining the
-     same room as a "silent observer" would register as a real participant
-     (presence, peer list, mesh offers, camera/mic negotiation) and show
-     up as a fake member to the other side. The in-page panel + PiP above
-     solve the same need without faking presence, so no popup is opened. */
+     Arabic message, never silence. */
+  /* ---------- FS-POPOUT-2026-12-02: companion pop-out window ----------
+     Opens a small separate window on the same room (?popout=1) that goes
+     with the sharer across tabs: it shows his own shared screen WITH the
+     colleagues' pointers drawn on it, their cameras and names. It joins as
+     role='companion' — invisible to the others, no media of its own — so
+     it never appears as a fake participant. The user resizes it like any
+     window (drag its corner / maximise). */
+  function openPopout(){
+    if (!roomCode){
+      say("ادخل الغرفة أولًا، وبعدها افتح النافذة المرافقة.");
+      return;
+    }
+    var url = window.location.pathname + "?room=" + encodeURIComponent(roomCode) + "&popout=1";
+    var w = null;
+    try { w = window.open(url, "tfs-companion-" + roomCode, "width=420,height=640,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=no"); } catch(e){ w = null; }
+    if (!w || w.closed){
+      var msg = "المتصفح منع النافذة المنبثقة — اسمح بالنوافذ المنبثقة لهذا الموقع من أيقونة القفل بجنب شريط العنوان، وبعدها اضغط «نافذة عائمة» مرة ثانية.";
+      say("<strong>ما انفتحت النافذة المرافقة.</strong> " + msg);
+      var st = $("presenterStatus"); if (st) st.textContent = msg;
+      return;
+    }
+    try { if (w.focus) w.focus(); } catch(e){}
+    say("انفتحت النافذة المرافقة — ترافقك بين التبويبات: شاشتك ومؤشرات زملائك ظاهرة فيها، وتكدر تكبّرها وتصغّرها مثل أي نافذة.");
+  }
+  $("presenterPopoutBtn").addEventListener("click", openPopout);
+  $("popoutBtn").addEventListener("click", openPopout);
+  $("popoutCloseBtn").addEventListener("click", function(){ try { window.close(); } catch(e){} });
+  $("popoutPtrBtn").addEventListener("click", function(){ setPointer(!pointerOn); });
   $("presenterStopBtn").addEventListener("click", function(){ stopShare(); });
   $("presenterCollapseBtn").addEventListener("click", function(){
     var panel = $("presenterPanel");
@@ -1440,6 +1551,7 @@
     say("انطفأت الكاميرا.");
   }
   function startCamera(){
+    if (isCompanion){ say("النافذة المرافقة للمشاهدة فقط — شغّل الكاميرا من النافذة الرئيسية للاجتماع."); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       failAlert("cam", "الكاميرا غير متاحة بهاي النافذة",
@@ -1482,6 +1594,7 @@
     say("المايك مطفي.");
   }
   function startMic(){
+    if (isCompanion){ say("النافذة المرافقة للمشاهدة فقط — شغّل المايك من النافذة الرئيسية للاجتماع."); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       failAlert("mic", "المايك غير متاح بهاي النافذة",

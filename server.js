@@ -16,6 +16,13 @@
  * Honest scope:
  *  - REAL: rooms by code, presence, screen share, camera/mic, live pointer,
  *    drawing, chat, control-request approve/deny + instant stop (in-browser).
+ *  - REAL (FS-POPOUT-2026-12-02): companion pop-out windows join with
+ *    role='companion'. They are INVISIBLE: excluded from presence lists and
+ *    from peer-joined/peer-left broadcasts, never counted, never announced.
+ *    They still receive the peers list in their own 'joined' reply, later
+ *    peer-joined broadcasts, and all relayed room messages + signalling, so
+ *    they can pull tracks with 'renegotiate-request'/'want' and watch the
+ *    shared screen with pointers on it.
  *  - NOT REAL in a browser: moving the other computer's OS mouse/clicking
  *    its apps. That needs a small desktop agent (Phase 2, see README).
  */
@@ -118,7 +125,9 @@ function broadcast(roomCode, exceptId, msg) {
 }
 
 function presenceList(roomCode) {
-  return roomPeers(roomCode).map(p => ({ id: p.id, name: p.name, email: p.email, color: p.color }));
+  /* Companions are invisible: they never appear in anyone's peers list. */
+  return roomPeers(roomCode).filter(p => p.role !== 'companion')
+    .map(p => ({ id: p.id, name: p.name, email: p.email, color: p.color }));
 }
 
 const COLORS = ['#38bdf8', '#f59e0b', '#34d399', '#f472b6', '#a78bfa', '#fb7185'];
@@ -130,6 +139,7 @@ wss.on('connection', (ws) => {
   let roomCode = null;
   let name = '';
   let email = '';
+  let role = 'member';
   let color = COLORS[peerSeq % COLORS.length];
 
   ws.on('message', (raw) => {
@@ -144,16 +154,19 @@ wss.on('connection', (ws) => {
       roomCode = normalizeRoom(msg.room);
       name = String(msg.name || 'ضيف').slice(0, 60);
       email = String(msg.email || '').slice(0, 120);
+      role = msg.role === 'companion' ? 'companion' : 'member';
       if (!roomCode) { ws.send(JSON.stringify({ type: 'error', message: 'رمز الغرفة مفقود' })); return; }
       if (!rooms.has(roomCode)) rooms.set(roomCode, new Map());
       const room = rooms.get(roomCode);
       color = COLORS[room.size % COLORS.length];
-      room.set(peerId, { id: peerId, ws, name, email, color });
+      room.set(peerId, { id: peerId, ws, name, email, color, role });
       // Tell the joiner who is already here (they will initiate offers)
       ws.send(JSON.stringify({ type: 'joined', id: peerId, room: roomCode, color, peers: presenceList(roomCode).filter(p => p.id !== peerId) }));
-      // Tell everyone else
-      broadcast(roomCode, peerId, { type: 'peer-joined', peer: { id: peerId, name, email, color } });
-      console.log(`[join] ${name} -> ${roomCode} (${room.size} in room)`);
+      // Tell everyone else — unless this joiner is an invisible companion.
+      if (role !== 'companion') {
+        broadcast(roomCode, peerId, { type: 'peer-joined', peer: { id: peerId, name, email, color } });
+      }
+      console.log(`[join] ${name} -> ${roomCode} (${room.size} in room, role=${role})`);
       return;
     }
 
@@ -193,8 +206,11 @@ wss.on('connection', (ws) => {
     const room = rooms.get(roomCode);
     if (room) {
       room.delete(peerId);
-      broadcast(roomCode, peerId, { type: 'peer-left', id: peerId, name });
-      console.log(`[leave] ${name} <- ${roomCode} (${room.size} left)`);
+      /* A companion leaving is silent too — nobody ever knew it was there. */
+      if (role !== 'companion') {
+        broadcast(roomCode, peerId, { type: 'peer-left', id: peerId, name });
+      }
+      console.log(`[leave] ${name} <- ${roomCode} (${room.size} left, role=${role})`);
       if (room.size === 0) rooms.delete(roomCode);
     }
     roomCode = null;
