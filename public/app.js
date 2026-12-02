@@ -20,6 +20,13 @@
       coordChip = $("coordChip"), stageTag = $("stageTag"),
       myPtr = $("myPtr"), matePtr = $("matePtr"), ghostPtr = $("ghostPtr"),
       canvas = $("drawCanvas"), ctx = canvas.getContext("2d");
+  /* FS-ZOOM-2026-12-02: the stage's visual layers live inside #stageInner
+     and scale together. Pointer math MUST use the inner box divided by
+     the current zoom (see stagePos / normToVideo), never the raw stage
+     rect, or the pointer drifts off the colleague's screen when zoomed. */
+  var stageInner = $("stageInner");
+  var stageCard = document.querySelector(".stage-card");
+  var stageZoom = 1, ZOOM_MIN = 0.5, ZOOM_MAX = 3, ZOOM_STEP = 0.25;
 
   var user = { name: "", email: "" };
   var roomCode = "";
@@ -57,12 +64,67 @@
        filmstrip below — never overlaid on the shared screen, never shown
        twice, and a tile vanishes completely when its stream stops. */
     stageEmpty.style.display = (!remoteShareStream && !shareStream) ? "flex" : "none";
+    /* Layout fix (FS-ZOOM-2026-12-02): the "you are sharing" overlay lives
+       inside the stage but must NEVER cover a colleague's share — it is
+       hidden the moment any remote share appears, and it has
+       pointer-events:none in CSS as a second guard. */
     $("stageMine").style.display = (!remoteShareStream && shareStream) ? "flex" : "none";
     $("tileMyShare").classList.toggle("on", !!shareStream);
     $("tileMyCam").classList.toggle("on", !!camStream);
     $("tileRemoteCam").classList.toggle("on", !!remoteCamStream);
     $("filmstrip").classList.toggle("show", !!(shareStream || camStream || remoteCamStream));
+    /* Zoom toolbar: only while a colleague's share is live (the viewer is
+       the one who needs it — the sharer zooms his own screen in his app). */
+    var zt = $("zoomToolbar");
+    if (zt) zt.classList.toggle("show", !!remoteShareStream);
+    updatePresenterPanel();
     layoutPointers();
+  }
+  /* ---------- presenter mini-view (FS-ZOOM-2026-12-02) ----------
+     Sharer-only floating panel: live preview of what I share (second
+     <video> fed by the SAME shareStream — no extra capture), my camera
+     thumbnail, who is in the room, stop / PiP / collapse. It hides
+     completely the moment sharing stops. */
+  function updatePresenterPanel(){
+    var panel = $("presenterPanel");
+    if (!panel) return;
+    var sharing = !!shareStream;
+    panel.classList.toggle("hidden", !sharing);
+    if (!sharing){
+      var pv = $("presenterShareVideo"); if (pv) pv.srcObject = null;
+      var pc = $("presenterCamVideo"); if (pc) pc.srcObject = null;
+      return;
+    }
+    var sv = $("presenterShareVideo");
+    if (sv && sv.srcObject !== shareStream){
+      sv.srcObject = shareStream;
+      var sp = sv.play(); if (sp && sp.catch) sp.catch(function(){});
+    }
+    var cv2 = $("presenterCamVideo");
+    if (cv2){
+      cv2.srcObject = camStream || null;
+      cv2.classList.toggle("on", !!camStream);
+      if (camStream){ var cp2 = cv2.play(); if (cp2 && cp2.catch) cp2.catch(function(){}); }
+    }
+    updatePresenterChips();
+  }
+  function updatePresenterChips(){
+    var countEl = $("presenterCount"), chipsEl = $("presenterChips");
+    if (!countEl || !chipsEl) return;
+    var ids = Object.keys(peers);
+    countEl.textContent = "في الغرفة: " + (1 + ids.length) + (ids.length ? " — " + ids.length + " زميل" : " — أنت وحدك");
+    chipsEl.innerHTML = "";
+    function chip(name, id){
+      var c = document.createElement("span"); c.className = "p-chip";
+      var av = document.createElement("span");
+      av.className = "avatar " + peerColor(id || clientId);
+      av.textContent = (name || "؟").trim().charAt(0) || "؟";
+      var t = document.createElement("span"); t.textContent = name || "مشارك";
+      c.appendChild(av); c.appendChild(t);
+      chipsEl.appendChild(c);
+    }
+    chip(user.name || "أنت", clientId);
+    ids.forEach(function(id){ chip((peers[id] && peers[id].name) || "مشارك", id); });
   }
   function showMediaAlert(action, title, text){
     lastMediaAction = action;
@@ -282,6 +344,7 @@
       ra.textContent = (peers[remoteSrc.cam].name || "؟").trim().charAt(0) || "؟";
       ra.className = "avatar " + peerColor(remoteSrc.cam);
     }
+    if (shareStream) updatePresenterChips();
     refreshShareWait();
   }
   function announcePresence(extra){
@@ -345,7 +408,7 @@
          segment is drawn once per message id — the same stroke can arrive
          over both transports (BroadcastChannel + server). */
       if (d.mid){ if (seenDraw[d.mid]) return; seenDraw[d.mid] = 1; }
-      var dr = videoRectIn(stage, $("remoteVideo"));
+      var dr = videoRectIn(pointerHost().box, $("remoteVideo"));
       var fx = dr.left + (d.from2.x || 0) * dr.width, fy = dr.top + (d.from2.y || 0) * dr.height;
       var tx = dr.left + (d.to.x || 0) * dr.width, ty = dr.top + (d.to.y || 0) * dr.height;
       ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -1044,6 +1107,7 @@
     teardownRoomSync(true);
     stopAllMedia();
     clearRemoteMedia();
+    if (stageCard) stageCard.classList.remove("theatre");
     if (timerInt) clearInterval(timerInt); t0 = null; $("timer").textContent = "00:00";
     $("partCount").textContent = "1";
     if ($("peersList")) $("peersList").innerHTML = "";
@@ -1082,9 +1146,12 @@
      pointer lands on the exact same spot of the same screen on both sides,
      in both directions, with the owner's name and color. */
   function pointerHost(){
-    if (remoteShareStream) return { box: stage, video: $("remoteVideo") };
+    /* FS-ZOOM-2026-12-02: pointers live INSIDE #stageInner (the scaled
+       layer), so their px coordinates are in the inner box's unscaled
+       coordinate system and scale visually with the zoom. */
+    if (remoteShareStream) return { box: stageInner, video: $("remoteVideo") };
     if (shareStream) return { box: $("tileMyShare"), video: shareVideo };
-    return { box: stage, video: null };
+    return { box: stageInner, video: null };
   }
   function layoutPointers(){
     var h = pointerHost();
@@ -1121,14 +1188,24 @@
     setTimeout(function(){ p.remove(); }, 1600);
   }
   function stagePos(e){
-    var r = stage.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top, nx: (e.clientX - r.left)/r.width, ny: (e.clientY - r.top)/r.height };
+    /* FS-ZOOM-2026-12-02: convert the mouse position from screen px into
+       the INNER box's unscaled coordinates: the inner rect already
+       accounts for scroll + the zoom transform, so divide by stageZoom.
+       The returned nx/ny are fractions of the unscaled inner box, and
+       normToVideo() then maps them onto the displayed video rect — so a
+       pointer lands on the exact same spot of the colleague's screen at
+       50%, 100% or 300% zoom. */
+    var r = stageInner.getBoundingClientRect();
+    var w = r.width / stageZoom, h = r.height / stageZoom;
+    var x = (e.clientX - r.left) / stageZoom, y = (e.clientY - r.top) / stageZoom;
+    if (!w || !h) return { x: 0, y: 0, nx: 0, ny: 0 };
+    return { x: x, y: y, nx: x / w, ny: y / h };
   }
   function spawnPing(nx, ny, cls){
     var p = document.createElement("div");
     p.className = "ping" + (cls ? " " + cls : "");
     p.style.left = (nx*100) + "%"; p.style.top = (ny*100) + "%";
-    stage.appendChild(p);
+    stageInner.appendChild(p);
     setTimeout(function(){ p.remove(); }, 1600);
   }
   function showTag(text){
@@ -1230,6 +1307,128 @@
   document.addEventListener("mousemove", function(){ if (roomCode) wakeToolbar(); });
   document.addEventListener("touchstart", function(){ if (roomCode) wakeToolbar(); }, { passive: true });
 
+  /* ---------- FS-ZOOM-2026-12-02: viewer zoom / fullscreen / theatre ----------
+     Zoom scales #stageInner (video + canvas + pointers + labels together)
+     with a CSS transform; the stage scrolls past 100% so the viewer can
+     pan. Pointer accuracy is preserved because stagePos() divides by
+     stageZoom and normToVideo() works in the inner box's unscaled space. */
+  function applyZoom(){
+    stageZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, stageZoom));
+    stageInner.style.transform = "scale(" + stageZoom + ")";
+    stage.classList.toggle("zoomed", stageZoom > 1);
+    var zl = $("zoomLabel");
+    if (zl) zl.textContent = Math.round(stageZoom * 100) + "%";
+  }
+  $("zoomInBtn").addEventListener("click", function(){ stageZoom += ZOOM_STEP; applyZoom(); });
+  $("zoomOutBtn").addEventListener("click", function(){ stageZoom -= ZOOM_STEP; applyZoom(); });
+  $("zoomFitBtn").addEventListener("click", function(){
+    stageZoom = 1; applyZoom();
+    stage.scrollTop = 0; stage.scrollLeft = 0;
+    say("رجعت الشاشة لحجم الملاءمة الكامل (100%).");
+  });
+  $("zoomFsBtn").addEventListener("click", function(){
+    if (!stageCard) return;
+    if (document.fullscreenElement){
+      document.exitFullscreen().catch(function(){});
+      return;
+    }
+    try {
+      var req = stageCard.requestFullscreen ? stageCard.requestFullscreen() : null;
+      if (req && req.catch) req.catch(function(){
+        say("<strong>المتصفح منع ملء الشاشة.</strong> جرّب من نافذة متصفح كاملة، أو استخدم زر «مسرح» — يكبّر المسرح لملء النافذة بدون إذن خاص.");
+      });
+    } catch(e){
+      say("<strong>ملء الشاشة غير متاح بهاي النافذة.</strong> استخدم زر «مسرح» بدلًا منه — يكبّر المسرح لملء النافذة.");
+    }
+  });
+  function setTheatre(on){
+    if (!stageCard) return;
+    stageCard.classList.toggle("theatre", !!on);
+    var tl = $("theatreLabel");
+    if (tl) tl.textContent = on ? "خروج من المسرح" : "مسرح";
+    if (on) say("وضع المسرح: المسرح يملأ النافذة كلها — اضغط «خروج من المسرح» أو نقرة مزدوجة على الشاشة للرجوع.");
+  }
+  $("zoomTheatreBtn").addEventListener("click", function(){
+    setTheatre(!stageCard.classList.contains("theatre"));
+  });
+  stage.addEventListener("dblclick", function(e){
+    if (e.target && e.target.closest && e.target.closest("button")) return;
+    setTheatre(!stageCard.classList.contains("theatre"));
+  });
+  document.addEventListener("fullscreenchange", function(){
+    if (!document.fullscreenElement) say("خرجت من ملء الشاشة.");
+  });
+
+  /* ---------- FS-ZOOM-2026-12-02: presenter panel wiring ----------
+     PiP uses the share-preview video: on desktop Chrome/Edge it becomes
+     a floating OS window, so the shared content stays visible when the
+     sharer switches to another app/tab. On failure the user gets a clear
+     Arabic message, never silence.
+     NOTE (optional popup observer — SKIPPED): a second window joining the
+     same room as a "silent observer" would register as a real participant
+     (presence, peer list, mesh offers, camera/mic negotiation) and show
+     up as a fake member to the other side. The in-page panel + PiP above
+     solve the same need without faking presence, so no popup is opened. */
+  $("presenterStopBtn").addEventListener("click", function(){ stopShare(); });
+  $("presenterCollapseBtn").addEventListener("click", function(){
+    var panel = $("presenterPanel");
+    panel.classList.toggle("collapsed");
+    $("presenterCollapseBtn").textContent = panel.classList.contains("collapsed") ? "+" : "—";
+  });
+  $("presenterPipBtn").addEventListener("click", function(){
+    var v = $("presenterShareVideo");
+    var st = $("presenterStatus");
+    function pipFail(msg){
+      if (st) st.textContent = msg;
+      say("<strong>النافذة العائمة ما اشتغلت.</strong> " + msg);
+    }
+    if (!v || !shareStream){
+      pipFail("ما فيه مشاركة شاشة شغالة الآن.");
+      return;
+    }
+    if (document.pictureInPictureElement){
+      document.exitPictureInPicture().catch(function(){});
+      if (st) st.textContent = "أُغلقت النافذة العائمة.";
+      return;
+    }
+    if (!v.requestPictureInPicture){
+      pipFail("متصفحك ما يدعم النافذة العائمة (PiP). استخدم Chrome أو Edge على الكمبيوتر — ولوحة المشارِك نفسها تضل ظاهرة داخل صفحة الاجتماع.");
+      return;
+    }
+    try {
+      var pr = v.requestPictureInPicture();
+      if (pr && pr.then) pr.then(function(){
+        if (st) st.textContent = "النافذة العائمة شغالة — الشاشة تضل ظاهرة حتى لو رحت لتطبيق ثاني.";
+      }).catch(function(err){
+        pipFail("المتصفح رفض النافذة العائمة (" + (err && err.name ? err.name : "خطأ") + "). جرّب من نافذة متصفح كاملة، أو خلّ صفحة الاجتماع مفتوحة بتبويب جنب شغلك.");
+      });
+    } catch(err){
+      pipFail("المتصفح رفض النافذة العائمة. جرّب من نافذة متصفح كاملة.");
+    }
+  });
+  /* Drag the presenter panel by its header; it stays inside the viewport. */
+  (function(){
+    var head = $("presenterHead"), panel = $("presenterPanel");
+    if (!head || !panel) return;
+    var drag = null;
+    head.addEventListener("pointerdown", function(e){
+      if (e.target && e.target.closest && e.target.closest("button")) return;
+      var r = panel.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      head.setPointerCapture(e.pointerId);
+    });
+    head.addEventListener("pointermove", function(e){
+      if (!drag) return;
+      var w = panel.offsetWidth, h = panel.offsetHeight;
+      var x = Math.max(8, Math.min(window.innerWidth - w - 8, e.clientX - drag.dx));
+      var y = Math.max(8, Math.min(window.innerHeight - h - 8, e.clientY - drag.dy));
+      panel.style.left = x + "px"; panel.style.top = y + "px";
+      panel.style.right = "auto"; panel.style.bottom = "auto";
+    });
+    head.addEventListener("pointerup", function(){ drag = null; });
+    head.addEventListener("pointercancel", function(){ drag = null; });
+  })();
+
   /* ---------- camera ---------- */
   function stopCamera(){
     stopBroadcastStream("cam");
@@ -1317,7 +1516,7 @@
 
   stage.addEventListener("pointermove", function(e){
     var pos = stagePos(e);
-    var onStage = pointerHost().box === stage;
+    var onStage = pointerHost().box === stageInner;
     if (pointerOn && onStage){
       myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
       myPtr.classList.add("show");
@@ -1325,7 +1524,7 @@
       var now = Date.now();
       if (now - lastPtrSent > 45){
         lastPtrSent = now;
-        var nv = normToVideo(pos, stage, pointerHost().video);
+        var nv = normToVideo(pos, stageInner, pointerHost().video);
         roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
       }
     }
@@ -1338,8 +1537,8 @@
       if (nowD - lastDrawSent > 45){
         lastDrawSent = nowD;
         roomSend({ type: "draw",
-          from2: normToVideo({ x: lastX, y: lastY }, stage, pointerHost().video),
-          to: normToVideo(pos, stage, pointerHost().video),
+          from2: normToVideo({ x: lastX, y: lastY }, stageInner, pointerHost().video),
+          to: normToVideo(pos, stageInner, pointerHost().video),
           mid: clientId + "-draw-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) });
       }
       lastX = pos.x; lastY = pos.y;
@@ -1357,7 +1556,7 @@
       ctx.fillStyle = "#e3c878"; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, 7); ctx.fill();
     } else if (pointerOn){
       spawnPing(pos.nx, pos.ny, "");
-      var nv2 = normToVideo(pos, stage, pointerHost().video);
+      var nv2 = normToVideo(pos, stageInner, pointerHost().video);
       roomSend({ type: "ping", x: nv2.x, y: nv2.y });
       showTag("أشرت هنا — زميلك يشوف الوميض بنفس المكان");
     }

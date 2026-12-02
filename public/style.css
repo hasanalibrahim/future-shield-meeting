@@ -435,4 +435,75 @@
   .note{margin-top:14px; background:var(--gold-soft); border:1px solid rgba(201,162,75,.5); color:var(--ink); border-radius:var(--radius); padding:12px 16px; font-size:.94rem}
   footer{margin-top:40px; border-top:1px solid var(--line-soft); padding-top:18px; color:var(--ink-faint); font-size:.88rem; text-align:center}
   footer a{font-weight:600}
+  /* ---------- FS-ZOOM-2026-12-02: viewer zoom / theatre / presenter panel ---------- */
+  /* .stage-inner is the only thing that scales: the shared video, the
+     drawing canvas, pointers and labels all scale together, so pointer
+     math (normalised to the video rect inside the inner box) stays exact
+     at any zoom. The stage scrolls when zoomed past 100% so the viewer
+     can pan across the enlarged screen. */
+  .stage-inner{position:absolute; inset:0; transform-origin:top left; z-index:1}
+  .stage.zoomed{overflow:auto}
+  .stage.zoomed .stage-inner{cursor:grab}
+  /* The "you are sharing" overlay must never cover a colleague's share. */
+  #stageMine{pointer-events:none}
+  .zoom-toolbar{
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%); z-index:12;
+    display:none; align-items:center; gap:6px; padding:6px 8px; border-radius:999px;
+    background:rgba(10,17,30,.88); border:1px solid rgba(109,177,236,.5);
+    box-shadow:0 10px 24px rgba(0,0,0,.5), 0 0 16px rgba(61,139,219,.18);
+  }
+  .zoom-toolbar.show{display:flex}
+  .zoom-btn{
+    min-width:38px; min-height:38px; padding:4px 10px; border-radius:999px; font-weight:700; font-size:.9rem;
+    color:var(--ink); border:1px solid #2b4066;
+    background:linear-gradient(180deg, #1e3050, #121e35);
+    box-shadow:0 4px 10px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.09), inset 0 -6px 10px rgba(0,0,0,.28);
+    transition:transform .13s ease, border-color .13s ease, box-shadow .13s ease;
+  }
+  .zoom-btn:hover{transform:translateY(-1px); border-color:rgba(109,177,236,.75); box-shadow:0 6px 14px rgba(0,0,0,.45), 0 0 12px rgba(61,139,219,.22), inset 0 1px 0 rgba(255,255,255,.12)}
+  .zoom-btn:active{transform:scale(.96)}
+  .zoom-btn.wide{min-width:0; font-size:.82rem}
+  .zoom-label{
+    min-width:52px; text-align:center; font-family:ui-monospace, Menlo, monospace; direction:ltr;
+    font-weight:700; font-size:.88rem; color:var(--gold-bright);
+  }
+  /* Theatre: the whole stage card becomes a fixed full-viewport overlay. */
+  .stage-card.theatre{
+    position:fixed; inset:0; z-index:60; border-radius:0; padding:14px; overflow:auto;
+    background:var(--surface);
+  }
+  .stage-card.theatre .stage{height:calc(100vh - 260px); min-height:320px; aspect-ratio:auto}
+  .presenter-panel{
+    position:fixed; right:16px; bottom:110px; width:300px; max-width:calc(100vw - 32px); z-index:45;
+    background:linear-gradient(180deg, var(--surface-2), var(--surface));
+    border:1px solid rgba(201,162,75,.55); border-radius:14px;
+    box-shadow:0 18px 44px rgba(0,0,0,.55), 0 0 22px rgba(61,139,219,.16);
+    overflow:hidden;
+  }
+  .presenter-head{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:9px 12px; cursor:grab; user-select:none; touch-action:none;
+    background:rgba(201,162,75,.12); border-bottom:1px solid var(--line-soft);
+  }
+  .presenter-head:active{cursor:grabbing}
+  .presenter-title{display:flex; align-items:center; gap:8px; font-weight:700; font-size:.95rem}
+  .presenter-head-btns{display:flex; gap:6px}
+  .presenter-body{padding:10px 12px 12px}
+  .presenter-panel.collapsed .presenter-body{display:none}
+  .presenter-share{width:100%; aspect-ratio:16/9; object-fit:contain; background:#000; border-radius:10px; display:block}
+  .presenter-row{display:flex; gap:10px; margin-top:10px; align-items:flex-start}
+  .presenter-cam{width:96px; aspect-ratio:4/3; object-fit:cover; background:#000; border-radius:10px; display:none; flex:none}
+  .presenter-cam.on{display:block}
+  .presenter-who{flex:1; min-width:0}
+  .presenter-count{font-weight:700; font-size:.9rem; margin-bottom:6px}
+  .presenter-chips{display:flex; flex-wrap:wrap; gap:6px}
+  .p-chip{
+    display:inline-flex; align-items:center; gap:6px; font-size:.8rem; font-weight:600;
+    background:var(--surface-2); border:1px solid var(--line-soft); border-radius:999px; padding:3px 9px 3px 3px;
+  }
+  .p-chip .avatar{width:24px; height:24px; font-size:.72rem}
+  .presenter-note{margin:10px 0 0; font-size:.83rem; color:var(--ink-soft)}
+  .presenter-actions{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+  .mini-btn.danger-mini{border-color:rgba(216,74,74,.7); color:#ffd9d9; background:linear-gradient(180deg, #8c3535, #672626)}
+  .presenter-status{margin:8px 0 0; font-size:.85rem; color:var(--gold-bright); min-height:1.3em}
   .hidden{display:none !important}
