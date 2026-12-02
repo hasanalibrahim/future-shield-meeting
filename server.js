@@ -44,7 +44,7 @@ const MIME = {
 };
 
 function iceServers() {
-  const servers = [{ urls: 'stun:stun.l.google.com:19302' }];
+  const servers = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
   const turnUrls = (process.env.TURN_URLS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (turnUrls.length > 0) {
     servers.push({
@@ -135,7 +135,10 @@ wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (!msg || typeof msg.type !== 'string') return;
+    if (!msg || (typeof msg.type !== 'string' && typeof msg.kind !== 'string')) return;
+    // Data messages from the client carry {kind:'chat'|'pointer'|...} with
+    // NO `type` field — previously the server dropped them all. Relay by
+    // type OR kind. (Fixed Dec 2026.)
 
     if (msg.type === 'join') {
       roomCode = normalizeRoom(msg.room);
@@ -165,11 +168,14 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // Room broadcast fallback: pointer / draw / chat / control-*
+    // Room broadcast fallback: pointer / draw / chat / control-* /
+    // track-info / renegotiate / cam-state / screen-state.
     // The client prefers the DataChannel and only uses the WS for these
     // when the DataChannel is not open yet, so duplicates are avoided
     // client-side (each message carries a unique id, deduped in app.js).
-    if (['pointer', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state'].includes(msg.type)) {
+    // Match on msg.type OR msg.kind — data messages have kind only.
+    const relayKind = msg.type || msg.kind;
+    if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'track-info', 'renegotiate-request'].includes(relayKind)) {
       // Direct messages (control-request/response/stop) go only to `to` when set;
       // room-wide messages (pointer/draw/chat) go to everyone else.
       if (msg.to && rooms.get(roomCode).has(msg.to)) {
