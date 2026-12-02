@@ -1,157 +1,392 @@
 <!doctype html>
+<!-- Future Shield Meeting — FS-ARTIFACT-SYNC-2026-12-02
+     Premium design ported from the Muse preview artifact (build d53dd02c)
+     into the real production repo. Real behaviour: WebSocket signalling to
+     the company's own server + peer-to-peer WebRTC media. -->
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Future Shield Meeting — اجتماعات The Future Shield</title>
-<meta name="description" content="اجتماعات The Future Shield — مشاركة شاشة وكاميرا بدون حد زمني.">
-<link rel="icon" type="image/png" href="assets/logo.png">
-<link rel="stylesheet" href="style.css">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" type="image/png" href="assets/logo.png" type="image/png" />
+<title>Future Shield Meeting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="wrap">
 
-<header class="topbar">
-  <div class="brand">
-    <img class="brand-logo" src="assets/logo.png" alt="The Future Shield — TFS">
-    <div class="brand-name">The Future Shield<small>Future Shield Meeting</small></div>
+  <!-- ======= brand ======= -->
+  <header class="brand">
+    <div class="brand-id">
+      <img class="brand-logo" src="assets/logo.png" alt="شعار The Future Shield — درع TFS" width="58" height="58" onerror="this.style.display='none'" />
+      <div class="brand-name">
+        <span class="en">THE <b>FUTURE SHIELD</b></span>
+        <span class="sub">منصة اجتماعات الشركة — Meeting</span>
+      </div>
+    </div>
+    <a class="brand-link" href="https://www.thefutureshield.com/" target="_blank" rel="noopener"><span class="dot"></span> thefutureshield.com</a>
+  </header>
+
+  <!-- ======= LOBBY ======= -->
+  <div id="lobbyView">
+    <div class="lobby">
+      <div class="lobby-copy">
+        <span class="kicker">حصريًا لفريق وعملاء The Future Shield</span>
+        <h1>اجتماعات شركة <span class="gold">The Future Shield</span> — بدون حد زمني</h1>
+        <p>منصة اجتماعات شركتك الخاصة: شارك شاشتك بوضوح كامل، أَشّر بمؤشرك فيراه زميلك باسمك وبنفس المكان بالضبط، وتكلموا بالكاميرا والصوت مباشرة. دخول سريع باسمك وإيميلك ورمز الغرفة — بدون كلمة مرور وبدون تعقيد.</p>
+        <div class="feat-grid">
+          <div class="feat-card">
+            <span class="ic goldi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 8v5M9.8 10.8 12 8.5l2.2 2.3M8 21h8"/></svg></span>
+            <div><b>مشاركة شاشة واضحة</b><span>شاشتك كاملة على المسرح الرئيسي، بدون قصّ وبدون حد زمني.</span></div>
+          </div>
+          <div class="feat-card">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l7 18 2.5-7.5L21 11z"/></svg></span>
+            <div><b>مؤشرات بأسماء</b><span>مؤشر كل شخص باسمه ولونه، يظهر عند الطرف الثاني بنفس المكان بالضبط.</span></div>
+          </div>
+          <div class="feat-card">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg></span>
+            <div><b>كاميرا وصوت مباشران</b><span>صورة وصوت يمشون مباشرة بين المتصفحين، بدون وسيط وبدون تخزين.</span></div>
+          </div>
+          <div class="feat-card">
+            <span class="ic goldi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.2 8.5a8 8 0 1 0 .5 3.5M21 3v6h-6"/></svg></span>
+            <div><b>بدون حد زمني</b><span>غرف برمز خاص لكل اجتماع — يبقى مفتوحًا ما دام الفريق داخله.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="entry-card">
+        <div class="entry-logo-wrap">
+          <img class="entry-logo" src="assets/logo.png" alt="الشعار الرسمي لـ The Future Shield — درع TFS فضي وأزرق" width="176" height="176" onerror="this.style.display='none'" />
+          <div class="entry-brand">THE <b>FUTURE SHIELD</b></div>
+          <div class="entry-sub">الشعار الرسمي للشركة</div>
+        </div>
+        <h2>الدخول إلى الاجتماع</h2>
+        <p class="hint">سجّل باسمك وإيميلك فقط — ثوانٍ وتدخل. اسمك يظهر داخل الاجتماع وعلى مؤشرك.</p>
+        <form id="joinForm" novalidate>
+          <div class="field" id="fName">
+            <label for="inName">الاسم الكامل</label>
+            <input id="inName" type="text" placeholder="مثال: حسن محمد" autocomplete="name" />
+            <div class="err">اكتب اسمك حتى يعرفك الفريق داخل الاجتماع.</div>
+          </div>
+          <div class="field" id="fEmail">
+            <label for="inEmail">الإيميل</label>
+            <input id="inEmail" type="email" placeholder="name@company.com" autocomplete="email" dir="ltr" style="text-align:left" />
+            <div class="err">اكتب إيميل صحيح.</div>
+          </div>
+          <div class="field" id="fCode">
+            <label for="inCode">رمز الغرفة <span class="opt">— طريقة الدخول الأساسية</span></label>
+            <input id="inCode" class="code-in" type="text" placeholder="FS-000000" maxlength="12" autocomplete="off" />
+            <div class="err">اكتب رمز الغرفة، أو أنشئ غرفة جديدة من الزر تحت.</div>
+          </div>
+          <button class="join-btn" type="submit">ادخل الاجتماع</button>
+        </form>
+        <div class="divider">أو</div>
+        <button class="create-btn" id="createRoomBtn" type="button">+ إنشاء غرفة جديدة برمز خاص</button>
+        <details class="link-backup">
+          <summary>عندك رابط اجتماع؟ ادخل بالرابط (خيار احتياطي)</summary>
+          <div class="row">
+            <input id="inLink" type="url" placeholder="https://meet.thefutureshield.com/FS-000000" />
+            <button id="linkJoinBtn" type="button">استخراج الرمز والدخول</button>
+          </div>
+        </details>
+        <p class="privacy-note">دخول سريع بدون كلمة مرور: الاسم والإيميل يحددان هويتك داخل الجلسة فقط، ولا يُحفظان بعد إغلاق الصفحة في هذه النسخة التجريبية.</p>
+        <div class="device-test">
+          <button class="create-btn" id="testCamBtn" type="button">اختبار الكاميرا قبل الدخول</button>
+          <video class="test-video" id="testVideo" autoplay playsinline muted></video>
+          <p class="test-status" id="testStatus">جرّب كامرتك هنا قبل الدخول: إذا اشتغلت هنا تشتغل داخل الغرفة بنفس الطريقة. إذا انرفض الإذن أو ما ظهرت أي نافذة، فالنافذة المدمجة مانعتها — افتح رابط الأداة بمتصفح Chrome مباشرة واسمح بالكاميرا من أيقونة القفل.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- what screen share & camera need -->
+    <section class="section">
+      <h2>شنو تحتاج حتى تشارك شاشتك أو كامرتك؟</h2>
+      <p class="lead">ثلاث نقاط بسيطة — وبعدها كل شيء يشتغل من المتصفح نفسه، بدون تثبيت أي برنامج.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="num">1</div>
+          <h3>إذن المتصفح — بضغطة واحدة</h3>
+          <p>من تضغط «شارك شاشتك» أو «الكاميرا» داخل الغرفة، المتصفح نفسه يطلب إذنك ويعرض لك نافذة اختيار الشاشة أو الكاميرا. بدون موافقتك ما ينفتح أي شيء، وتكدر توقف المشاركة بأي لحظة.</p>
+        </div>
+        <div class="step">
+          <div class="num">2</div>
+          <h3>متصفح حديث — والمشاركة أفضل من الكمبيوتر</h3>
+          <p>مشاركة الشاشة تعمل أفضل من Chrome أو Edge على الكمبيوتر، والكاميرا والمايك يعملان من الموبايل والكمبيوتر. إذا انحجب الإذن، اسمح به من أيقونة القفل بجنب شريط العنوان.</p>
+        </div>
+        <div class="step">
+          <div class="num">3</div>
+          <h3>خصوصية واتصال مباشر</h3>
+          <p>الصوت والصورة والشاشة يمشون <b>مباشرة بين المتصفحين</b> بتقنية WebRTC — الخادم وظيفته الربط والتعارف فقط، ولا يمرّ به أي فيديو أو صوت، ولا يُخزَّن أي شيء من اجتماعك.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- how it works -->
+    <section class="section">
+      <h2>شلون تشتغل النسخة الحقيقية؟</h2>
+      <p class="lead">المتصفح نفسه عنده كل الأدوات. تحتاج بس سيرفر إشارات صغير يعرّف الأطراف على بعض، وبعدها الصوت والشاشة والمؤشر يمشون مباشرة بين الأجهزة.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="num">1</div>
+          <h3>مشاركة الشاشة — WebRTC</h3>
+          <p>دالة <code>getDisplayMedia()</code> تلتقط الشاشة أو النافذة، و <code>RTCPeerConnection</code> يبثها مباشرة للطرف الثاني بجودة عالية وبدون حد زمني — ماكو سيرفر يخزّن الفيديو، فالتكلفة شبه صفر.</p>
+        </div>
+        <div class="step">
+          <div class="num">2</div>
+          <h3>المؤشر المباشر — قناة الغرفة</h3>
+          <p>كل حركة ماوس تتحول لإحداثيات نسبية (من 0 إلى 1) وتنرسل عبر قناة الغرفة — خادم اجتماعات الشركة الخاص — فتوصل لكل الأجهزة بنفس الغرفة. الطرف الثاني يرسم مؤشر باسمك فوق الشاشة — التأخير أجزاء من الثانية. الصوت والصورة يبقيان مباشرين بين المتصفحين عبر WebRTC.</p>
+        </div>
+        <div class="step">
+          <div class="num">3</div>
+          <h3>ربط الغرفة بين الأجهزة — Signaling</h3>
+          <p>رمز الغرفة نفسه هو مفتاح الغرفة: الرمز يفتح قناة غرفة مشتركة واحدة، وكل جهاز يدخل بنفس الرمز — موبايل أو كمبيوتر — ينضم لنفس القناة مباشرة، ماكو «مضيف» ولا غرفة جديدة. الصوت والصورة والشاشة يمشون بين الأجهزة مباشرة عبر <code>WebRTC</code>، فتظهر نفس الغرفة ونفس المشاركون والمحادثة والشاشة على كل الأجهزة.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>خطة التنفيذ — شنو سهل وشنو يجي بعدين</h2>
+      <p class="lead">ابدأ بالمؤشر، وخلّي التحكم الكامل مرحلة ثانية. المؤشر يغطي 90% من احتياج الشغل اليومي (توضيح، مراجعة تصميم، شرح خطوات) بدون أي مخاطرة أمنية.</p>
+      <div class="road">
+        <div class="card">
+          <h3>المرحلة الأولى — MVP</h3>
+          <ul>
+            <li><b>دخول سريع</b> — اسم وإيميل فقط، والاسم يظهر بالاجتماع والمؤشر والمحادثة.</li>
+            <li><b>غرف برمز خاص</b> — الدخول بالرمز أساسي، والرابط احتياطي.</li>
+            <li><b>شاشة + صوت + كاميرا</b> عبر WebRTC، بدون حد زمني.</li>
+            <li><b>المؤشر المباشر</b> باسم كل مشارك ولون مختلف لكل شخص، مع نقرة تنبيه (Ping) ورسم فوق الشاشة.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>المرحلة الثانية — التحكم بالماوس</h3>
+          <ul>
+            <li><b>مو صعبة تقنيًا:</b> نفس قناة الغرفة ترسل الحركات والنقرات داخل المتصفح، لكن تحريك ماوس نظام التشغيل على جهاز الطرف الثاني يحتاج <b>تطبيق سطح مكتب</b> (Electron أو Tauri) لأن المتصفح ما يسمح بتحريك ماوس النظام.</li>
+            <li><b>الصلاحية إلزامية:</b> طلب → نافذة موافقة عند المضيف → زر إيقاف فوري ظاهر دائمًا.</li>
+            <li><b>حسابات كاملة لاحقًا:</b> إذا احتجت تسجيلًا دائمًا بكلمة مرور وحفظ اجتماعات، تنضاف قاعدة بيانات وسيرفر مصادقة بنفس الواجهة.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="note"><b>الخلاصة:</b> نسخة المتصفح + الدخول السريع + المؤشر تنبني بسرعة وتكفي اجتماعات الفريق. التحكم الكامل بالماوس ينضاف لاحقًا بتطبيق سطح مكتب خفيف بنفس السيرفر ونفس الغرف.</div>
+    </section>
+
+    <section class="section">
+      <h2>قلب فكرة المؤشر — الكود الأساسي</h2>
+      <p class="lead">إحداثيات نسبية، مو بكسلات، حتى يطلع المؤشر بمكانه الصحيح مهما اختلف حجم شاشة الطرف الثاني — وهو نفس المبدأ اللي تشتغل بيه هاي الصفحة فعليًا.</p>
+      <pre class="code"><span class="cm">// 1) When I move my mouse over the shared screen, send normalized coords</span>
+<span class="cm">//    (normalized to the displayed video rect, so the pointer lands on the</span>
+<span class="cm">//    exact same spot on the other side, whatever the window size)</span>
+stage.addEventListener('pointermove', (e) =&gt; {
+  const r = stage.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;   <span class="cm">// 0 → 1</span>
+  const y = (e.clientY - r.top)  / r.height;  <span class="cm">// 0 → 1</span>
+  roomSend({ type: 'pointer', x, y, name: user.name });  <span class="cm">// via the room channel (company server)</span>
+});
+
+<span class="cm">// 2) On the other side, draw the pointer at the same relative spot</span>
+<span class="cm">//    (room messages arrive from the same room channel, keyed by room code)</span>
+function onRoomMessage(d) {
+  if (d.type === 'pointer') {
+    remotePointer.style.left = (d.x * 100) + '%';
+    remotePointer.style.top  = (d.y * 100) + '%';
+  }
+  if (d.type === 'ping') showPing(d.x, d.y);  <span class="cm">// the visible "I'm pointing here" flash</span>
+};</pre>
+    </section>
   </div>
-  <div class="spacer"></div>
-  <span class="pill"><span class="dot"></span>بدون حد زمني</span>
-  <a class="link-quiet" href="https://www.thefutureshield.com/" target="_blank" rel="noopener">thefutureshield.com</a>
-</header>
 
-<main class="wrap">
-
-  <!-- ============ ENTRY SCREEN ============ -->
-  <section id="entryScreen" class="hero">
-    <div>
-      <span class="badge">خاص بفريق The Future Shield</span>
-      <h1>اجتماعات الشركة،<br><span class="gold">بدون حد زمني.</span></h1>
-      <p class="lead">شارك شاشتك بوضوح، وأشّر بالمؤشر فيشوفه فريقك لحظياً باسمه.</p>
-      <div class="features">
-        <div class="feature"><b>🖥️ مشاركة شاشة</b><span>شاشة كاملة أو نافذة، بلا وقت محدد.</span></div>
-        <div class="feature"><b>👆 مؤشر مباشر</b><span>يظهر باسمك ويتحرك لحظياً.</span></div>
-        <div class="feature"><b>✏️ رسم فوق الشاشة</b><span>وضّح بالنقاط والخطوط.</span></div>
-        <div class="feature"><b>🛡️ تحكم بموافقة</b><span>بإذن صاحب الشاشة، وإيقاف فوري.</span></div>
+  <!-- ======= ROOM ======= -->
+  <div class="room-view" id="roomView">
+    <div class="topbar">
+      <div class="room-id">
+        <img class="room-logo" src="assets/logo.png" alt="شعار The Future Shield" width="40" height="40" onerror="this.style.display='none'" />
+        <span class="room-name">غرفة اجتماع — فريق Future Shield</span>
+        <span class="room-code-chip" id="roomCodeChip">FS-000000</span>
+      </div>
+      <div class="badges">
+        <span class="user-chip"><span class="avatar" id="userAvatar">؟</span><span id="userChipName">ضيف</span></span>
+        <span class="badge live-badge hidden" id="liveBadge"><span class="dot rec"></span> مباشر · LIVE</span>
+        <span class="badge"><span class="dot idle" id="sessionDot"></span> مدة الجلسة <span class="timer" id="timer">00:00</span></span>
+        <span class="badge" id="syncBadge"><span class="sync-status" id="syncStatus"><span class="dot"></span><span id="syncStatusText">المزامنة: غير متصلة</span></span></span>
+        <span class="badge goldb">بدون حد زمني — Unlimited</span>
+        <button class="leave-btn" id="leaveBtn" type="button">خروج وتغيير الاسم</button>
       </div>
     </div>
 
-    <div class="card">
-      <img class="entry-logo" src="assets/logo.png" alt="شعار The Future Shield">
-      <div class="entry-title">Future Shield Meeting</div>
-      <p class="entry-sub">ادخل باسمك وإيميلك — بدون كلمة مرور</p>
-
-      <div class="tabs">
-        <button id="tabCreate" type="button" class="active">إنشاء غرفة جديدة</button>
-        <button id="tabJoin" type="button">الدخول برمز</button>
+    <div class="alone-card" id="aloneCard">
+      <div class="a-txt">
+        <strong>أنت وحدك في الغرفة الآن</strong>
+        <span>أرسل لزميلك رمز الغرفة أو رابطها — بالرمز يدخل من نفس الصفحة، وبالرابط يفتح الغرفة عنده مباشرة. أول ما يدخل يظهر هنا فورًا، وتشوفون كاميرات بعض وتشاركون الشاشات بنفس اللحظة.</span>
       </div>
-
-      <label for="nameInput">الاسم الكامل</label>
-      <input id="nameInput" type="text" placeholder="مثال: حسن محمد" autocomplete="name">
-      <label for="emailInput">الإيميل</label>
-      <input id="emailInput" type="email" placeholder="name@company.com" autocomplete="email" dir="ltr" style="text-align:left">
-
-      <div id="joinFields" class="hidden">
-        <label for="roomInput">رمز الغرفة</label>
-        <input id="roomInput" type="text" placeholder="FS-123456" dir="ltr" style="text-align:left">
-      </div>
-
-      <button id="enterBtn" class="btn" type="button">إنشاء الغرفة والدخول</button>
-      <div id="entryError" class="error hidden"></div>
-      <p class="hint">Chrome / Edge / Firefox — مشاركة الشاشة والكاميرا تتطلب HTTPS أو localhost.</p>
-    </div>
-  </section>
-
-  <!-- ============ ROOM SCREEN ============ -->
-  <section id="roomScreen" class="hidden">
-    <div class="room-topbar">
-      <div class="profile-chip"><span class="avatar big" id="myAvatar">؟</span><span class="profile-name" id="myProfileName">—</span><span class="profile-tag">أنت</span></div>
-      <div class="room-pills">
-        <span class="pill">الغرفة: <b id="roomCodeLabel">—</b></span>
-        <span class="pill">⏱ <b id="timerLabel">00:00</b></span>
-        <span class="pill">المشاركون: <b id="countLabel">1</b></span>
-        <span class="pill" id="connPill">الاتصال: <b id="connLabel">جارٍ الاتصال…</b></span>
+      <div class="a-actions">
+        <span class="room-code-chip" id="aloneCode">FS-000000</span>
+        <button class="mini-btn" id="copyCodeBtn" type="button">نسخ الرمز</button>
+        <button class="mini-btn" id="copyLinkBtn" type="button">نسخ رابط الغرفة</button>
+        <span class="copy-ok" id="copyOk" aria-live="polite"></span>
       </div>
     </div>
 
-    <div class="room-grid">
-      <div>
-        <div class="stage-wrap" id="stageWrap">
-          <div class="stage" id="stage">
-            <video id="remoteVideo" autoplay playsinline></video>
-            <div id="stagePlaceholder" class="placeholder">
-              <div style="font-size:38px">🖥️</div>
-              <div id="stagePlaceholderText"><b>بانتظار مشاركة الشاشة</b><br>اضغط «مشاركة الشاشة» بالأسفل، أو انتظر زميلك يشارك شاشته.</div>
-            </div>
-            <canvas id="drawCanvas"></canvas>
-            <div id="pointerLayer"></div>
-            <div class="self-view hidden" id="selfView">
-              <video id="localVideo" autoplay playsinline muted></video>
-              <span id="selfNameTag">أنت</span>
-            </div>
-          </div>
-          <div id="mediaStatus" class="media-status" aria-live="polite"></div>
-          <div id="remoteTiles" class="tiles hidden" aria-label="فيديوهات المشاركين"></div>
-          <div class="toolbar" id="toolbar">
-            <div class="tool-group" role="group" aria-label="مشاركة">
-              <button id="shareBtn" class="tool primary" type="button"><span class="ic">🖥️</span><span class="lb">مشاركة الشاشة</span></button>
-              <button id="stopShareBtn" class="tool warn hidden" type="button"><span class="ic">⏹</span><span class="lb">إيقاف المشاركة</span></button>
-              <button id="camBtn" class="tool" type="button"><span class="ic">📷</span><span class="lb">الكاميرا</span></button>
-              <button id="micBtn" class="tool" type="button"><span class="ic">🎙️</span><span class="lb">المايك</span></button>
-            </div>
-            <div class="tool-group" role="group" aria-label="تفاعل">
-              <button id="pointerBtn" class="tool on" type="button"><span class="ic">👆</span><span class="lb">المؤشر</span></button>
-              <button id="drawBtn" class="tool" type="button"><span class="ic">✏️</span><span class="lb">الرسم</span></button>
-              <button id="clearDrawBtn" class="tool" type="button"><span class="ic">🧹</span><span class="lb">مسح الرسم</span></button>
-              <button id="controlBtn" class="tool" type="button"><span class="ic">🖱️</span><span class="lb">طلب التحكم</span></button>
-              <button id="stopControlBtn" class="tool warn hidden" type="button"><span class="ic">⛔</span><span class="lb">إيقاف التحكم</span></button>
-            </div>
-            <div class="tool-group" role="group" aria-label="الغرفة">
-              <button id="copyLinkBtn" class="tool" type="button"><span class="ic">🔗</span><span class="lb">نسخ الرابط</span></button>
-            </div>
-            <button id="leaveBtn" class="tool leave" type="button"><span class="ic">🚪</span><span class="lb">مغادرة</span></button>
+    <div class="layout">
+      <div class="stage-card">
+        <div class="media-alert" id="mediaAlert" role="alert">
+          <div class="ma-body"><strong id="mediaAlertTitle"></strong><span id="mediaAlertText"></span></div>
+          <div class="ma-actions">
+            <button class="mini-btn" id="mediaAlertRetry" type="button">حاول مرة ثانية</button>
+            <button class="mini-btn" id="mediaAlertClose" type="button">إغلاق التنبيه</button>
           </div>
         </div>
+        <div class="stage" id="stage">
+          <video class="share" id="remoteVideo" autoplay playsinline></video>
+          <canvas class="draw" id="drawCanvas"></canvas>
+          <div class="stage-name" id="stageShareName"></div>
+
+          <div class="coord-chip" id="coordChip">x: 0.000 · y: 0.000</div>
+          <div class="stage-tag" id="stageTag"></div>
+
+          <div class="ptr me" id="myPtr"><div class="head"></div><div class="tag" id="myPtrTag">أنت تأشّر</div></div>
+          <div class="ptr mate" id="matePtr"><div class="head"></div><div class="tag" id="matePtrTag">مؤشر زميلك</div></div>
+          <div class="ptr ghost" id="ghostPtr"><div class="head"></div><div class="tag">تحكم عن بُعد</div></div>
+
+          <div class="stage-empty" id="stageEmpty">
+            <div class="big">شاشتك تظهر هنا — واضحة وبدون قصّ</div>
+            <p>اضغط «شارك شاشتك الآن» وراح يطلب المتصفح الإذن فورًا وتختار النافذة أو الشاشة الكاملة، أو اضغط «شغّل الكاميرا» حتى تشوف صورتك هنا. إذا المتصفح أو النافذة المدمجة منعت الإذن، يطلع لك تنبيه أحمر واضح فوق الشاشة بالسبب والحل.</p>
+            <div class="row">
+              <button class="pill-btn gold" id="emptyShareBtn" type="button">شارك شاشتك الآن</button>
+              <button class="pill-btn" id="emptyCamBtn" type="button">شغّل الكاميرا</button>
+              <button class="pill-btn" id="emptySimBtn" type="button">جرّب محاكاة مؤشر زميل</button>
+            </div>
+          </div>
+
+          <div class="stage-empty" id="stageMine" style="display:none">
+            <div class="big">أنت تشارك شاشتك الآن</div>
+            <p>شاشتك تُبث مباشرة لكل من في الغرفة — معاينتها الصغيرة في الشريط تحت المسرح، وتختفي تمامًا من توقف المشاركة. هذا المسرح يبقى ثابتًا وجاهزًا: أول ما يشارك زميل شاشته تظهر هنا كاملة، وتشوفون مؤشرات بعض على نفس الشاشة وبنفس المكان بالضبط.</p>
+          </div>
+
+          <div class="share-wait" id="shareWait">
+            <div class="sw-title" id="shareWaitTitle">بانتظار وصول مشاركة الشاشة…</div>
+            <p id="shareWaitText"></p>
+            <button class="pill-btn gold" id="shareWaitBtn" type="button">طلب إعادة إرسال الشاشة الآن</button>
+          </div>
+        </div>
+
+        <div class="filmstrip" id="filmstrip">
+          <div class="tile pip" id="tileMyShare">
+            <video id="shareVideo" autoplay playsinline muted></video>
+            <div class="tname"><span class="live-dot"></span> شاشتك — معاينة مباشرة</div>
+          </div>
+          <div class="tile" id="tileMyCam">
+            <video id="camVideo" autoplay playsinline muted></video>
+            <div class="tname"><span class="avatar" id="myCamAvatar">؟</span><span id="myCamName">أنت</span></div>
+          </div>
+          <div class="tile" id="tileRemoteCam">
+            <video id="remoteCamVideo" autoplay playsinline></video>
+            <div class="tname"><span class="avatar blue" id="remoteCamAvatar">؟</span><span id="remoteCamName">زميلك</span></div>
+          </div>
+        </div>
+
+        <div class="toolbar" id="toolbar" role="group" aria-label="أدوات الاجتماع">
+          <button class="tbtn" id="shareBtn" type="button">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 8v5M9.5 10.5 12 8l2.5 2.5M8 21h8"/></svg></span>
+            <span id="shareBtnLabel">شارك شاشتك</span>
+          </button>
+          <button class="tbtn off" id="camBtn" type="button">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg></span>
+            <span id="camBtnLabel">الكاميرا</span>
+          </button>
+          <button class="tbtn off" id="micBtn" type="button">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></span>
+            <span id="micBtnLabel">المايك</span>
+          </button>
+          <button class="tbtn" id="ptrBtn" type="button" aria-pressed="false">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l7 18 2.5-7.5L21 11z"/></svg></span>
+            <span>المؤشر المباشر</span>
+          </button>
+          <button class="tbtn" id="drawBtn" type="button" aria-pressed="false">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></span>
+            <span>ارسم ووضّح</span>
+          </button>
+          <button class="tbtn" id="clearBtn" type="button">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></span>
+            <span>مسح الرسم</span>
+          </button>
+          <button class="tbtn" id="simBtn" type="button">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M16 4.5 21 9l-5 4.5"/></svg></span>
+            <span>محاكاة مؤشر زميل</span>
+          </button>
+          <button class="tbtn" id="ctrlBtn" type="button">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="5"/><path d="M12 6v3.5"/></svg></span>
+            <span>اطلب التحكم</span>
+          </button>
+          <button class="tbtn danger" id="endBtn" type="button">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg></span>
+            <span>إنهاء</span>
+          </button>
+        </div>
+        <p class="status-line" id="statusLine">جاهز.</p>
+        <p class="p2p-note">الاتصال <strong>مباشر بين المتصفحين</strong>: الصوت والصورة والشاشة يمشون من جهاز لجهاز بتقنية WebRTC، والخادم وظيفته الربط والتعارف فقط — لا يمرّ به أي فيديو أو صوت ولا يُخزَّن شيء.</p>
       </div>
 
-      <aside class="side">
+      <aside>
         <div class="panel">
-          <h3>👥 المشاركون</h3>
-          <ul id="participantsList"></ul>
+          <h2>المشاركون <span class="count" id="partCount">1</span></h2>
+          <div class="person">
+            <div class="avatar" id="meAvatar">؟</div>
+            <div class="meta"><b id="meName">أنت</b><span id="hostState">متصل من هذا الجهاز</span></div>
+            <span class="sdot"></span>
+          </div>
+          <div id="peersList"></div>
+          <div class="person" id="waitingRow">
+            <div class="avatar gray">؟</div>
+            <div class="meta"><b>بانتظار مشارك آخر</b><span id="waitHint">شارك رمز الغرفة ويا زميلك حتى يدخل من جهازه — يظهر هنا أول ما ينضم فعليًا.</span></div>
+            <span class="sdot wait"></span>
+          </div>
+          <p class="sync-note" id="syncNote"><strong>شلون يظهر الأعضاء الجدد؟</strong> افتح نفس الرابط على الجهاز الثاني (موبايل أو كمبيوتر)، اكتب أي اسم وإيميل، واكتب <strong>نفس رمز الغرفة بالضبط</strong> — تنفتح نفس الغرفة وينضاف العضو الجديد هنا تلقائيًا أول ما يتصل، ويختفي أول ما يطلع. الرمز يتوحّد تلقائيًا: <span dir="ltr">fs123456</span> و <span dir="ltr">FS 123456</span> و <span dir="ltr">FS-123456</span> — وحتى لو كتبته بأرقام عربية — كلها نفس الغرفة. ماكو مضيف ولا صاحب غرفة: الرمز نفسه هو مفتاح قناة الغرفة المشتركة، فأي جهاز يدخل بيه ينضم لنفس الغرفة مباشرة، وتبقى الغرفة شغالة ما دام أي مشارك داخل بيها. <strong>وكل رسائل الغرفة — الحضور والمحادثة وإشارات الاتصال — تمر عبر خادم اجتماعات الشركة الخاص فقط، لا عبر أي وسيط عام.</strong></p>
         </div>
+
         <div class="panel">
-          <h3>💬 المحادثة</h3>
-          <div id="chatLog"></div>
+          <h2>صلاحية التحكم بالماوس</h2>
+          <div class="perm-state" id="permState">التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.</div>
+          <div class="perm-actions">
+            <button class="mini-btn" id="revokeBtn" type="button" disabled>إيقاف التحكم فورًا</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>محادثة الاجتماع</h2>
+          <div class="chat-log" id="chatLog">
+            <div class="msg"><b>النظام</b>انفتحت الغرفة. الاجتماع بدون حد زمني — يبقى شغال لحد ما تنهيه أنت.</div>
+          </div>
           <form class="chat-form" id="chatForm">
-            <input id="chatInput" type="text" placeholder="اكتب رسالة…" autocomplete="off">
-            <button class="btn small" type="submit">إرسال</button>
+            <input id="chatInput" type="text" placeholder="اكتب رسالة للفريق…" autocomplete="off" />
+            <button type="submit">إرسال</button>
           </form>
-        </div>
-        <div class="panel">
-          <h3>ℹ️ عن الاجتماع</h3>
-          <p class="note">الفيديو والصوت مباشران بين المتصفحين (WebRTC peer-to-peer).</p>
         </div>
       </aside>
     </div>
-  </section>
+  </div>
 
-  <footer class="footer">
-    <img src="assets/logo.png" alt=""> The Future Shield — Future Shield Meeting · <a href="https://www.thefutureshield.com/">thefutureshield.com</a>
+  <footer>
+    <strong style="color:var(--gold-bright)">THE FUTURE SHIELD</strong> — شركة تقنية وتسويق رقمي · Future Shield Meeting منصة اجتماعات داخلية ·
+    <a href="https://www.thefutureshield.com/" target="_blank" rel="noopener">www.thefutureshield.com</a>
   </footer>
-</main>
+</div>
 
-<!-- Control request modal -->
-<div id="controlModal" class="modal-back hidden">
-  <div class="modal">
-    <h3>🖱️ طلب تحكم بالمؤشر</h3>
-    <p id="controlModalText">زميلك يطلب التحكم بمؤشر الشاشة المشاركة.</p>
+<!-- permission dialog -->
+<div class="dialog-back" id="dialogBack">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h3 id="dlgTitle">طلب تحكم بالماوس</h3>
+    <p id="dlgText">عضو الفريق يطلب يتحكم بمؤشرك داخل المتصفح حتى يساعدك مباشرة على شاشتك. إذا وافقت، مؤشره يظهر عندك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك — وتكدر توقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا». (تحريك ماوس نظام التشغيل نفسه يحتاج تطبيق سطح مكتب — مرحلة ثانية.)</p>
     <div class="row">
-      <button id="controlApprove" class="btn" type="button">موافقة</button>
-      <button id="controlDeny" class="btn ghost" type="button">رفض</button>
+      <button class="btn-grant" id="grantBtn" type="button">منح التحكم</button>
+      <button class="btn-deny" id="denyBtn" type="button">رفض</button>
     </div>
   </div>
 </div>
 
-<script src="app.js"></script>
+
+  <script src="app.js"></script>
 </body>
 </html>

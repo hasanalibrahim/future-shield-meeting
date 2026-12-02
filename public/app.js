@@ -1,823 +1,1534 @@
-/**
- * Future Shield Meeting — client (vanilla JS, no framework)
- * FS-RENEGOTIATION-FIX-2026-12-01
- * WebRTC peer-to-peer media + DataChannel for pointer/draw/chat/control.
- * Signaling via WebSocket (/ws). Server relays signaling + a fallback for
- * pointer/draw/chat when the DataChannel is not open yet.
- *
- * Fixed Dec 2026 (renegotiation): tracks added AFTER a peer connection is
- * already connected (camera / mic / screen started after joining) used to
- * never reach the remote peer, because addTrack() was called with no
- * onnegotiationneeded handler and no new offer. Now every addTrack /
- * removeTrack triggers renegotiation (initiator creates a new offer, the
- * other side asks for one), camera and screen are separate senders and
- * separate remote streams, so both can be shown at once.
+/* Future Shield Meeting — client (vanilla JS, no framework)
+ * FS-ARTIFACT-SYNC-2026-12-02 — premium design ported from the Muse preview
+ * artifact (build d53dd02c) into the real production repo.
+ * Real behaviour: WebSocket signalling to the company's own server
+ * (same host, /ws) + peer-to-peer WebRTC media (separate share/cam/mic
+ * connections, buffered ICE, want/renegotiate retry). Pointer/chat/draw
+ * travel over the room channel (company server + BroadcastChannel between
+ * tabs of one browser) — NOT a DataChannel; the landing copy used to claim
+ * DataChannel and was corrected in this sync. Drawing and in-browser
+ * pointer control are REAL over the room channel in this build; the
+ * "simulate teammate pointer" button stays a clearly-labelled local demo.
+ * True OS-mouse control of another computer still needs a desktop app
+ * (Phase 2) and is not claimed here.
  */
-'use strict';
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var stage = $("stage"), shareVideo = $("shareVideo"), camVideo = $("camVideo"),
+      stageEmpty = $("stageEmpty"), statusLine = $("statusLine"),
+      coordChip = $("coordChip"), stageTag = $("stageTag"),
+      myPtr = $("myPtr"), matePtr = $("matePtr"), ghostPtr = $("ghostPtr"),
+      canvas = $("drawCanvas"), ctx = canvas.getContext("2d");
 
-const $ = (id) => document.getElementById(id);
-const stage = $('stage');
-const drawCanvas = $('drawCanvas');
-const ctx = drawCanvas.getContext('2d');
-const remoteVideoEl = $('remoteVideo');
+  var user = { name: "", email: "" };
+  var roomCode = "";
+  var shareStream = null, camStream = null, micStream = null, micOn = false;
+  var pointerOn = false, drawOn = false, controlGranted = false, simRunning = false;
+  /* In-browser pointer control (real, over the room channel): controlActive
+     = I am controlling a colleague; controlGrantedTo = colleague I granted
+     control to; controlRequestFrom = colleague asking me; controlTarget =
+     colleague I asked. OS-mouse control is NOT part of this — Phase 2. */
+  var controlActive = false, controlGrantedTo = "", controlRequestFrom = "", controlTarget = "";
+  var drawing = false, lastX = 0, lastY = 0;
+  var t0 = null, timerInt = null;
+  var testStream = null;
 
-// Black-screen guard (Dec 2026 update): the receiver used to show a silent
-// black stage when a video track arrived but never actually played (ended /
-// replaced track, or an audio-only stream overwriting remoteVideo). The
-// placeholder must disappear ONLY when video is really playing
-// (videoWidth > 0 / 'playing' event). Otherwise show a clear diagnosis.
-let stagePlaying = false;
-let stageWatchdog = null;
-if (remoteVideoEl) {
-  remoteVideoEl.addEventListener('playing', () => { stagePlaying = true; $('stagePlaceholder').classList.add('hidden'); updateMediaStatus(); });
-  remoteVideoEl.addEventListener('loadedmetadata', () => { if (remoteVideoEl.videoWidth > 0) { stagePlaying = true; $('stagePlaceholder').classList.add('hidden'); } });
-  remoteVideoEl.addEventListener('emptied', () => { stagePlaying = false; });
-  remoteVideoEl.addEventListener('pause', () => { /* a paused remote track is not "playing" — re-check */ if (remoteVideoEl.srcObject) stagePlaying = false; });
-}
-function setStagePlaceholder(text) {
-  const t = $('stagePlaceholderText');
-  if (t && text) t.innerHTML = text;
-  $('stagePlaceholder').classList.remove('hidden');
-}
-// ---------- Pointer / draw coordinates: video-content fractions ----------
-// The stage video uses object-fit: contain, so it has letterbox bars and its
-// displayed size differs from the stage size (plus the page is RTL).
-// Pointer/draw/click positions are therefore sent as fractions of the
-// DISPLAYED VIDEO CONTENT itself (computed from the video element's
-// getBoundingClientRect + its intrinsic size), never as fractions of the
-// stage. The receiver maps those fractions back onto ITS displayed video
-// rect the same way, so (0,0) and (1,1) land on the same corners whatever
-// the window size. getBoundingClientRect is physical, so RTL cannot flip it.
-function contentRectOf(videoEl) {
-  const r = videoEl.getBoundingClientRect();
-  const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
-  if (!vw || !vh || !videoEl.srcObject) return { left: r.left, top: r.top, width: r.width, height: r.height };
-  const scale = Math.min(r.width / vw, r.height / vh);
-  const dw = vw * scale, dh = vh * scale;
-  return { left: r.left + (r.width - dw) / 2, top: r.top + (r.height - dh) / 2, width: dw, height: dh };
-}
-function pointerContentRect() {
-  if (remoteVideoEl && remoteVideoEl.srcObject && remoteVideoEl.videoWidth > 0) return contentRectOf(remoteVideoEl);
-  const r = stage.getBoundingClientRect();
-  return { left: r.left, top: r.top, width: r.width, height: r.height };
-}
-function clientToVideoFrac(clientX, clientY) {
-  const c = pointerContentRect();
-  return { x: Math.min(1, Math.max(0, (clientX - c.left) / c.width)), y: Math.min(1, Math.max(0, (clientY - c.top) / c.height)) };
-}
-function videoFracToStagePct(x, y) {
-  const s = stage.getBoundingClientRect();
-  const c = pointerContentRect();
-  return { left: ((c.left - s.left + x * c.width) / s.width) * 100, top: ((c.top - s.top + y * c.height) / s.height) * 100 };
-}
-function stageFracToVideoFrac(p) {
-  if (!remoteVideoEl.srcObject || !remoteVideoEl.videoWidth) return p;
-  const s = stage.getBoundingClientRect();
-  const c = pointerContentRect();
-  return { x: Math.min(1, Math.max(0, (p.x * s.width - (c.left - s.left)) / c.width)), y: Math.min(1, Math.max(0, (p.y * s.height - (c.top - s.top)) / c.height)) };
-}
-
-function checkStageVideo() {
-  // Called ~2s after a stream is attached: if it is still black, diagnose.
-  clearTimeout(stageWatchdog);
-  stageWatchdog = setTimeout(() => {
-    const stream = pickStageStream();
-    if (!stream) return;
-    const live = liveVideoTracks(stream).length > 0;
-    const playing = remoteVideoEl && remoteVideoEl.videoWidth > 0 && !remoteVideoEl.paused && remoteVideoEl.readyState >= 2;
-    if (live && !playing) {
-      stagePlaying = false;
-      setStagePlaceholder('<b>⚠️ وصلت المشاركة لكن الفيديو أسود</b><br>المسار (track) وصل لكنه متوقف أو لم يبدأ التشغيل بعد. جرّب: إيقاف المشاركة وإعادة تشغيلها من الطرف المشارك، وتأكد أنه لم يغلق النافذة/الشاشة المشاركة، وأن الكاميرا/الشاشة ما زالت مفعّلة عنده.');
-      updateMediaStatus();
-    }
-  }, 2000);
-}
-
-const state = {
-  name: '', email: '', room: '', myId: '', myColor: '#38bdf8',
-  ws: null, iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
-  turnConfigured: false,
-  pcs: new Map(),           // peerId -> RTCPeerConnection
-  initiators: new Map(),    // peerId -> bool (I create offers for this PC)
-  dcs: new Map(),           // peerId -> RTCDataChannel
-  peers: new Map(),         // peerId -> {id,name,email,color}
-  remote: new Map(),        // peerId -> {camStream,screenStream,audioStream,audioEl,camOn,screenSharing,connectionState}
-  trackInfo: new Map(),     // trackId -> 'camera' | 'screen' | 'audio'
-  localCam: null, localMic: null, screen: null,
-  sharing: false, camOn: false, micOn: false,
-  pointerOn: true, drawing: false, isDrawing: false, lastDraw: null,
-  controlTarget: null,
-  controlActive: false,
-  controlGrantedTo: null,
-  controlRequestFrom: null,
-  seenIds: new Set(),
-  joinedAt: Date.now(),
-};
-
-let lastPointerSent = 0;
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-
-// ---------- helpers ----------
-function showError(msg) { const el = $('entryError'); el.textContent = msg; el.classList.remove('hidden'); }
-// Zoom-style toolbar buttons are icon + label spans; update the label only
-// so the icon is never wiped out by textContent.
-function setToolLabel(btn, text) { const lb = btn.querySelector('.lb'); const clean = String(text || '').replace(/^[^\p{L}\p{N}]+/u, '').trim(); if (lb) lb.textContent = clean; else btn.textContent = text; }
-function toast(msg) { addChat(null, 'النظام', msg); }
-function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
-function genRoomCode() { return 'FS-' + String(Math.floor(100000 + Math.random() * 900000)); }
-function wsUrl() { const p = location.protocol === 'https:' ? 'wss:' : 'ws:'; return `${p}//${location.host}/ws`; }
-function peerName(id) { const p = state.peers.get(id); return p ? p.name : 'زميل'; }
-
-// ---------- entry ----------
-let mode = 'create';
-$('tabCreate').onclick = () => { mode = 'create'; $('tabCreate').classList.add('active'); $('tabJoin').classList.remove('active'); $('joinFields').classList.add('hidden'); $('enterBtn').textContent = 'إنشاء الغرفة والدخول'; };
-$('tabJoin').onclick = () => { mode = 'join'; $('tabJoin').classList.add('active'); $('tabCreate').classList.remove('active'); $('joinFields').classList.remove('hidden'); $('enterBtn').textContent = 'الدخول إلى الغرفة'; };
-
-const params = new URLSearchParams(location.search);
-if (params.get('room')) { $('tabJoin').click(); $('roomInput').value = params.get('room').toUpperCase(); }
-
-$('enterBtn').onclick = async () => {
-  const name = $('nameInput').value.trim();
-  const email = $('emailInput').value.trim();
-  if (name.length < 2) return showError('اكتب اسمك الكامل من فضلك.');
-  if (!validEmail(email)) return showError('اكتب إيميلاً صحيحاً، مثال: name@company.com');
-  let room = mode === 'create' ? genRoomCode() : $('roomInput').value.trim().toUpperCase();
-  if (!room) return showError('اكتب رمز الغرفة، مثال: FS-123456');
-  if (!/^FS-\d{6}$/.test(room) && mode === 'join') return showError('رمز الغرفة بصيغة FS-123456');
-  state.name = name; state.email = email; state.room = room;
-  $('enterBtn').disabled = true; $('enterBtn').textContent = 'جارٍ الدخول…';
-  try {
-    const cfg = await fetch('/api/config').then(r => r.json());
-    state.iceServers = cfg.iceServers || state.iceServers;
-    state.turnConfigured = !!cfg.turnConfigured;
-  } catch { /* STUN default is fine */ }
-  connectWS();
-};
-
-function connectWS() {
-  const ws = new WebSocket(wsUrl());
-  state.ws = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', room: state.room, name: state.name, email: state.email }));
-  ws.onmessage = (ev) => { try { handleSignal(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
-  ws.onerror = () => showError('تعذّر الاتصال بسيرفر الاجتماع. تأكد أن السيرفر يعمل وأعد المحاولة.');
-  ws.onclose = () => { if (!$('roomScreen').classList.contains('hidden')) setConn('انقطع الاتصال — أعد تحميل الصفحة'); };
-}
-
-function setConn(t) { $('connLabel').textContent = t; }
-
-// ---------- signaling ----------
-async function handleSignal(msg) {
-  if (!msg) return;
-  if (msg.type === 'joined') {
-    state.myId = msg.id; state.myColor = msg.color || state.myColor;
-    $('entryScreen').classList.add('hidden');
-    $('roomScreen').classList.remove('hidden');
-    $('roomCodeLabel').textContent = state.room;
-    $('selfNameTag').textContent = state.name + ' (أنت)';
-    const myAv = $('myAvatar'); if (myAv) { myAv.textContent = (state.name || '?').trim().charAt(0); myAv.style.background = state.myColor; }
-    const myPn = $('myProfileName'); if (myPn) myPn.textContent = state.name;
-    history.replaceState(null, '', `?room=${encodeURIComponent(state.room)}`);
-    setConn(state.turnConfigured ? 'متصل (STUN + TURN)' : 'متصل (STUN فقط)');
-    resizeCanvas();
-    startTimer();
-    for (const p of (msg.peers || [])) { addPeer(p); await createPC(p.id, true); }
-    renderParticipants(); updateMediaUI();
-    return;
+  function say(html){ statusLine.innerHTML = html; }
+  /* Any string that came from another participant (their display name above
+     all) must be escaped before it goes anywhere near innerHTML. */
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
   }
-  if (msg.type === 'peer-joined') { addPeer(msg.peer); renderParticipants(); updateMediaUI(); toast(`انضم ${msg.peer.name} إلى الغرفة`); return; }
-  if (msg.type === 'peer-left') {
-    state.peers.delete(msg.id); closePC(msg.id); removePointer(msg.id); renderParticipants(); updateMediaUI(); toast(`غادر ${msg.name || 'مشارك'} الغرفة`);
-    return;
+
+  /* ---------- media state + visible failure alerts ---------- */
+  var lastMediaAction = "";
+  var inFrame = false;
+  try { inFrame = window.self !== window.top; } catch(e){ inFrame = true; }
+
+  function updateMediaState(){
+    var live = !!(shareStream || camStream || remoteShareStream || remoteCamStream);
+    $("liveBadge").classList.toggle("hidden", !live);
+    $("sessionDot").classList.toggle("idle", !live);
+    /* The stage shows ONLY a colleague's shared screen, big and complete.
+       Cameras and my own share preview live in their own named tiles in the
+       filmstrip below — never overlaid on the shared screen, never shown
+       twice, and a tile vanishes completely when its stream stops. */
+    stageEmpty.style.display = (!remoteShareStream && !shareStream) ? "flex" : "none";
+    $("stageMine").style.display = (!remoteShareStream && shareStream) ? "flex" : "none";
+    $("tileMyShare").classList.toggle("on", !!shareStream);
+    $("tileMyCam").classList.toggle("on", !!camStream);
+    $("tileRemoteCam").classList.toggle("on", !!remoteCamStream);
+    $("filmstrip").classList.toggle("show", !!(shareStream || camStream || remoteCamStream));
+    layoutPointers();
   }
-  if (msg.type === 'offer' && msg.from) {
-    const pc = await createPC(msg.from, false);
-    // Glare guard: if I already have a pending local offer, ignore the
-    // incoming offer instead of crashing (the later joiner initiates, so
-    // this should be rare).
-    if (pc.signalingState !== 'stable') {
-      if (state.initiators.get(msg.from)) { console.warn('Ignoring glare offer from', msg.from); return; }
-      try { await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)); } catch (e) { console.error('setRemoteDescription (offer) failed', e); return; }
+  function showMediaAlert(action, title, text){
+    lastMediaAction = action;
+    $("mediaAlertTitle").textContent = title;
+    $("mediaAlertText").textContent = text;
+    $("mediaAlert").classList.add("show");
+  }
+  function hideMediaAlert(){ $("mediaAlert").classList.remove("show"); }
+  function failAlert(action, title, text){
+    showMediaAlert(action, title, text);
+    say("<strong>" + title + ".</strong> " + text);
+  }
+  $("mediaAlertClose").addEventListener("click", hideMediaAlert);
+  $("mediaAlertRetry").addEventListener("click", function(){
+    hideMediaAlert();
+    if (lastMediaAction === "share") startShare();
+    else if (lastMediaAction === "cam") startCamera();
+    else if (lastMediaAction === "mic") startMic();
+  });
+  function mediaFail(action, kind, err){
+    var name = err && err.name ? err.name : "";
+    var msg = err && err.message ? String(err.message) : "";
+    var title, text;
+    if (!window.isSecureContext || !navigator.mediaDevices){
+      title = kind + " محجوبة من هاي النافذة";
+      text = "المتصفح منع الوصول لأن الصفحة مفتوحة بدون اتصال آمن (HTTPS) أو داخل نافذة مدمجة. افتح رابط الأداة مباشرة بمتصفح Chrome أو Edge بنافذة كاملة وحاول مرة ثانية.";
+    } else if (inFrame && (name === "NotAllowedError" || name === "SecurityError" || /permission|policy|denied|frame/i.test(msg))){
+      title = "النافذة المدمجة منعت إذن " + kind;
+      text = "ضغطت الزر ووصل الطلب للمتصفح، لكن الصفحة مفتوحة داخل إطار (داخل تطبيق أو نافذة مدمجة) وسياسة أذونات الإطار تمنع " + kind + ". الحل: افتح رابط الأداة مباشرة بمتصفح Chrome أو Edge بنافذة كاملة، واسمح بالإذن من أيقونة القفل بجنب شريط العنوان، وبعدها اضغط الزر مرة ثانية.";
+    } else if (name === "NotAllowedError"){
+      title = "انرفض إذن " + kind + " أو أُغلقت نافذة الطلب";
+      text = "إذا أغلقت نافذة الاختيار أو السماح بالخطأ، اضغط «حاول مرة ثانية» واختار من جديد. وإذا ما ظهرت أي نافذة أصلًا، فالمتصفح حاجب الإذن لهذا الموقع: افتح إعدادات الموقع من أيقونة القفل بجنب شريط العنوان واسمح بـ" + kind + "، وبعدها حاول مرة ثانية.";
+    } else if (name === "NotFoundError" || name === "OverconstrainedError"){
+      title = "ما لقينا " + kind + " على هذا الجهاز";
+      text = "تأكد إن الجهاز موصول وما محجوب من إعدادات نظام التشغيل، وبعدها اضغط «حاول مرة ثانية».";
+    } else if (name === "NotReadableError" || name === "AbortError"){
+      title = kind + " مشغولة بتطبيق ثاني";
+      text = "سكّر التطبيقات اللي تستخدمها حاليًا (مثل Zoom أو تطبيق الكاميرا) وبعدها اضغط «حاول مرة ثانية».";
     } else {
-      try { await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)); } catch (e) { console.error('setRemoteDescription (offer) failed', e); return; }
+      title = "ما اشتغلت " + kind + (name ? " — " + name : "");
+      text = "صار خطأ غير متوقع أثناء طلب الإذن. إذا الصفحة مفتوحة داخل تطبيق أو نافذة مدمجة، افتح الرابط بمتصفح Chrome أو Edge مباشرة وحاول مرة ثانية.";
     }
+    failAlert(action, title, text);
+  }
+
+  /* ---------- room code: one canonical form so the same code = same room ---------- */
+  function normalizeCode(raw){
+    if (!raw) return "";
+    /* Arabic-Indic digits (٠١٢٣…) typed on Arabic keyboards must map to the
+       same Latin digits, or the "same" code keys a different room. */
+    var s = String(raw).replace(/[٠-٩]/g, function(c){ return String("٠١٢٣٤٥٦٧٨٩".indexOf(c)); })
+                       .replace(/[۰-۹]/g, function(c){ return String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)); });
+    s = s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!s) return "";
+    var digits = s.replace(/^FS/, "");
+    if (/^\d{4,}$/.test(digits)) return "FS-" + digits;
+    return s.length > 3 && s.indexOf("-") === -1 ? s : s;
+  }
+  function genCode(){
+    var n = Math.floor(100000 + Math.random()*900000);
+    return "FS-" + n;
+  }
+  $("createRoomBtn").addEventListener("click", function(){
+    var prev = normalizeCode($("inCode").value);
+    var c = genCode();
+    var guard = 0;
+    while (c === prev && guard++ < 10) c = genCode();
+    $("inCode").value = c;
+    $("fCode").classList.remove("invalid");
+    $("inName").focus();
+    $("createRoomBtn").textContent = "رمز غرفتك الجديدة: " + c + " — اكتب اسمك وإيميلك وادخل";
+  });
+  /* If the link itself carries a room code (?room=FS-…, ?code=…, or #FS-…), lock onto
+     that exact room instead of leaving the field empty / different on each device. */
+  (function prefillFromLink(){
     try {
-      const ans = await pc.createAnswer();
-      await pc.setLocalDescription(ans);
-      sendSignal({ type: 'answer', to: msg.from, sdp: ans });
-    } catch (e) { console.error('createAnswer failed', e); }
-    return;
-  }
-  if (msg.type === 'answer' && msg.from) {
-    const pc = state.pcs.get(msg.from);
-    if (pc && pc.signalingState === 'have-local-offer') {
-      try { await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)); } catch (e) { console.error('setRemoteDescription (answer) failed', e); }
-    }
-    return;
-  }
-  if (msg.type === 'ice-candidate' && msg.from) { const pc = state.pcs.get(msg.from); if (pc && msg.candidate) { try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {} } return; }
-  // Broadcast fallback (pointer/draw/chat/control/track-info/renegotiate) via WS
-  if (msg.from && msg.from !== state.myId) handleDataMessage(msg, 'ws');
-}
+      var qs = new URLSearchParams(window.location.search || "");
+      var fromLink = qs.get("room") || qs.get("code") || "";
+      if (!fromLink && window.location.hash){
+        var hm = window.location.hash.match(/FS[-\s]?[0-9٠-٩۰-۹]{4,}/i);
+        if (hm) fromLink = hm[0];
+      }
+      var norm = normalizeCode(fromLink);
+      if (norm){
+        $("inCode").value = norm;
+        $("createRoomBtn").textContent = "+ إنشاء غرفة جديدة برمز خاص";
+      }
+    } catch(e){}
+  })();
 
-function sendSignal(obj) { if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(obj)); }
-function addPeer(p) { if (p && p.id && p.id !== state.myId) state.peers.set(p.id, p); }
-
-// ---------- remote peer media state ----------
-function getRemote(peerId) {
-  let r = state.remote.get(peerId);
-  if (!r) {
-    r = { camStream: new MediaStream(), screenStream: new MediaStream(), audioStream: new MediaStream(), audioEl: null, camOn: false, screenSharing: false, connectionState: 'new' };
-    state.remote.set(peerId, r);
+  /* ---------- live room sync: same link + same code = same room, on any device ----------
+     Two transports carry the exact same messages, keyed by the normalized room code:
+     1) The company's own meeting server (cross-device): the code itself is
+        the room key — every entrant joins the same server-side room, so the
+        same code always lands in the same room, with no host role at all.
+        Media rides WebRTC mesh connections signaled over that server.
+     2) BroadcastChannel (same browser): tabs/windows on one device sync
+        instantly too. Messages are deduped by clientId/message id, so a
+        member reached over both transports still appears once. */
+  var clientId = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+  var bc = null, peers = {}, heartbeatInt = null, pruneInt = null, lastPtrSent = 0, lastDrawSent = 0, shareWaitInt = null;
+  var PEER_COLORS = ["blue", "green", "rose", "teal", "gray", ""];
+  /* A stable profile color per person, from their client id — the same
+     color in the participants list, on their camera tile, and every visit. */
+  function peerColor(id){
+    var h = 0; id = String(id || "");
+    for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    return PEER_COLORS[h % PEER_COLORS.length];
   }
-  return r;
-}
-function classifyTrack(track) {
-  const known = state.trackInfo.get(track.id);
-  if (known === 'screen' || known === 'camera') return known;
-  if (/screen|display|window|monitor|شاشة/i.test(track.label || '')) return 'screen';
-  return 'camera';
-}
-function liveVideoTracks(stream) { return stream ? stream.getVideoTracks().filter(t => t.readyState === 'live') : []; }
-
-// ---------- WebRTC ----------
-async function createPC(peerId, initiator) {
-  if (state.pcs.has(peerId)) return state.pcs.get(peerId);
-  const pc = new RTCPeerConnection({ iceServers: state.iceServers });
-  state.pcs.set(peerId, pc);
-  state.initiators.set(peerId, !!initiator);
-  // Add my current tracks (camera / mic / screen) — each with track-info
-  // so the remote side can classify it. Renegotiation happens via
-  // onnegotiationneeded below / the initial offer.
-  for (const [stream, media] of [[state.localCam, 'camera'], [state.localMic, 'audio'], [state.screen, 'screen']]) {
-    if (!stream) continue;
-    for (const t of stream.getTracks()) {
-      state.trackInfo.set(t.id, media === 'screen' ? 'screen' : (t.kind === 'audio' ? 'audio' : 'camera'));
-      pc.addTrack(t, stream);
-      sendTo(peerId, { kind: 'track-info', trackId: t.id, media: state.trackInfo.get(t.id) });
-    }
+  var remoteShareStream = null, remoteCamStream = null, seenChat = {}, seenDraw = {};
+  var meshActive = false;
+  var sigConns = {}, remoteSrc = { share: "", cam: "", mic: "" };
+  /* Signaling reliability state. ICE candidates used to be dropped silently
+     when they arrived before the peer connection existed or before its
+     remote description was set — the room channel (pointer/chat) kept
+     working, but the screen-share connection never completed and the
+     receiver sat on the waiting screen forever. Candidates are now buffered
+     per connection and flushed the moment the remote description lands, and
+     a receiver that sees "sharing" announced but no frames asks the sender
+     to re-push the stream (the "want" message) instead of waiting forever. */
+  var iceBuf = {}, outStreams = {}, wantLog = {};
+  var shareWaitSince = 0, shareWaitPeer = "";
+  function flushIce(key, pc){
+    var q = iceBuf[key];
+    if (!q || !pc) return;
+    iceBuf[key] = [];
+    q.forEach(function(c){
+      try { pc.addIceCandidate(new RTCIceCandidate(c)).catch(function(){}); } catch(e){}
+    });
   }
-  pc.onicecandidate = (e) => { if (e.candidate) sendSignal({ type: 'ice-candidate', to: peerId, candidate: e.candidate }); };
-  pc.onnegotiationneeded = async () => {
-    // THE FIX: a track added after connect must trigger a new offer.
-    if (state.initiators.get(peerId)) {
-      if (pc.signalingState !== 'stable' || pc._negotiating) return;
-      pc._negotiating = true;
-      try {
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        sendSignal({ type: 'offer', to: peerId, sdp: offer });
-      } catch (e) { console.error('renegotiation offer failed', e); }
-      pc._negotiating = false;
+  function addIce(key, cand){
+    var pc = sigConns[key];
+    if (pc && pc.remoteDescription){
+      try { pc.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){}); } catch(e){}
     } else {
-      sendTo(peerId, { kind: 'renegotiate-request' });
+      (iceBuf[key] = iceBuf[key] || []).push(cand);
     }
-  };
-  pc.ontrack = (e) => {
-    const track = e.track;
-    if (!track) return;
-    const remote = getRemote(peerId);
-    if (track.kind === 'audio') {
-      if (!remote.audioStream.getTracks().includes(track)) remote.audioStream.addTrack(track);
-      if (!remote.audioEl) {
-        const a = new Audio(); a.autoplay = true; a.srcObject = remote.audioStream;
-        remote.audioEl = a; a.play().catch(() => {});
+  }
+  function localStreamFor(kind){
+    if (kind === "share") return shareStream;
+    if (kind === "cam") return camStream;
+    if (kind === "mic") return micStream;
+    return null;
+  }
+  function maybeAutoWant(kind, peerId){
+    if (!peerId || peerId === clientId) return;
+    var key = kind + "|" + peerId, now = Date.now();
+    var st = wantLog[key] || { n: 0, at: 0 };
+    if (now - st.at < 5000 || st.n >= 6) return;
+    wantLog[key] = { n: st.n + 1, at: now };
+    roomSend({ type: "want", kind: kind, to: peerId });
+  }
+  function stampMsg(msg){
+    msg.from = clientId; msg.name = user.name; msg.code = roomCode; msg.at = Date.now();
+    return msg;
+  }
+  function bcPost(msg){
+    if (!bc) return;
+    stampMsg(msg);
+    try { bc.postMessage(msg); } catch(e){}
+  }
+  function roomSend(msg){
+    stampMsg(msg);
+    if (bc){ try { bc.postMessage(msg); } catch(e){} }
+    wsRoomSend(msg);
+  }
+  /* The room channel is a shared broadcast bus keyed by the code itself —
+     every member receives every message directly, so there is no host to
+     relay through and no relay step. Kept as a no-op for older call sites. */
+  function relayToOtherPeers(msg, exceptPeerId){}
+  function setSyncStatus(on, text){
+    var el = $("syncStatus");
+    if (el) el.classList.toggle("on", !!on);
+    if ($("syncStatusText")) $("syncStatusText").textContent = text;
+  }
+  function peerStateText(p){
+    if (p.sharing) return "يشارك شاشته الآن — متصل";
+    if (p.cam) return "الكاميرا شغالة — متصل";
+    return "متصل — يشاهد الشاشة";
+  }
+  function renderPeers(){
+    var list = $("peersList");
+    if (!list) return;
+    list.innerHTML = "";
+    var allIds = Object.keys(peers);
+    var wsCids = {};
+    allIds.forEach(function(id){ if (peers[id].viaWs && peers[id].cid) wsCids[peers[id].cid] = true; });
+    var ids = allIds.filter(function(id){
+      /* The same person reached over both transports is listed once. */
+      return peers[id].viaWs || !wsCids[id];
+    });
+    ids.forEach(function(id, idx){
+      var p = peers[id];
+      var row = document.createElement("div"); row.className = "person";
+      var av = document.createElement("div");
+      av.className = "avatar " + peerColor(id);
+      av.textContent = (p.name || "؟").trim().charAt(0) || "؟";
+      var meta = document.createElement("div"); meta.className = "meta";
+      var b = document.createElement("b"); b.textContent = p.name || "مشارك";
+      var s = document.createElement("span"); s.textContent = peerStateText(p);
+      meta.appendChild(b); meta.appendChild(s);
+      var dot = document.createElement("span"); dot.className = "sdot";
+      row.appendChild(av); row.appendChild(meta); row.appendChild(dot);
+      list.appendChild(row);
+    });
+    var total = 1 + ids.length;
+    $("partCount").textContent = String(total);
+    var waiting = $("waitingRow");
+    if (waiting) waiting.style.display = ids.length ? "none" : "flex";
+    if (ids.length) setSyncStatus(true, "المزامنة: متصلة — " + total + " مشارك بنفس الغرفة " + roomCode);
+    else if (wsJoined) setSyncStatus(true, "المزامنة: متصل بغرفة " + roomCode + " على خادم الشركة — بانتظار مشارك يدخل بنفس الرمز");
+    var alone = $("aloneCard");
+    if (alone) alone.classList.toggle("show", ids.length === 0);
+    if (remoteSrc.cam && peers[remoteSrc.cam]){
+      $("remoteCamName").textContent = peers[remoteSrc.cam].name || "زميلك";
+      var ra = $("remoteCamAvatar");
+      ra.textContent = (peers[remoteSrc.cam].name || "؟").trim().charAt(0) || "؟";
+      ra.className = "avatar " + peerColor(remoteSrc.cam);
+    }
+    refreshShareWait();
+  }
+  function announcePresence(extra){
+    var msg = { type: "presence", sharing: !!shareStream, cam: !!camStream };
+    if (extra) for (var k in extra) msg[k] = extra[k];
+    roomSend(msg);
+  }
+  /* One handler for room messages from either transport (the shared room
+     channel or BroadcastChannel). Every member gets every message directly
+     from the channel, so nothing needs relaying. */
+  function handleRoomData(d, fromPeerId){
+    if (!d || !d.from || d.from === clientId || d.code !== roomCode) return;
+    if (d.type === "leave"){
+      closePeerSigs(d.from);
+      if (remoteSrc.share === d.from) clearRemoteKind("share");
+      if (remoteSrc.cam === d.from) clearRemoteKind("cam");
+      if (peers[d.from]){
+        var leaver = peers[d.from].name || "مشارك";
+        delete peers[d.from]; renderPeers();
+        addSystemMsg("غادر " + leaver + " الغرفة.");
+      }
+      return;
+    }
+    if (d.type === "stream-stop"){
+      if (remoteSrc[d.kind] === d.from) clearRemoteKind(d.kind);
+      if (peers[d.from]){ peers[d.from].sharing = d.kind === "share" ? false : peers[d.from].sharing; peers[d.from].cam = d.kind === "cam" ? false : peers[d.from].cam; renderPeers(); }
+      return;
+    }
+    if (d.type === "want"){
+      /* A colleague's screen announced a stream that never arrived (or its
+         connection failed): re-push my live stream of that kind to them. */
+      if (d.to && d.to !== clientId) return;
+      var wantStream = localStreamFor(d.kind);
+      if (wantStream) startOutgoing(d.from, wantStream, d.kind, true);
+      return;
+    }
+    if (d.type === "chat"){
+      if (d.mid){
+        if (seenChat[d.mid]) return;
+        seenChat[d.mid] = 1;
+      }
+      addChatMsg(d.name || "مشارك", d.text || "", false);
+      relayToOtherPeers(d, fromPeerId);
+      return;
+    }
+    if (d.type === "pointer"){
+      var phost = pointerHost();
+      var prect = videoRectIn(phost.box, phost.video);
+      matePtr.style.left = (prect.left + (d.x || 0) * prect.width) + "px";
+      matePtr.style.top = (prect.top + (d.y || 0) * prect.height) + "px";
+      $("matePtrTag").textContent = (d.name || "زميلك") + (d.controlling ? " — يتحكم" : " — يأشّر");
+      matePtr.classList.add("show");
+      clearTimeout(handleRoomData._ptrT);
+      handleRoomData._ptrT = setTimeout(function(){ matePtr.classList.remove("show"); }, 4000);
+      relayToOtherPeers(d, fromPeerId);
+      return;
+    }
+    if (d.type === "draw"){
+      /* REAL in this build: drawing strokes travel over the room channel
+         (unlike the preview artifact, where drawing was local-only). A
+         segment is drawn once per message id — the same stroke can arrive
+         over both transports (BroadcastChannel + server). */
+      if (d.mid){ if (seenDraw[d.mid]) return; seenDraw[d.mid] = 1; }
+      var dr = videoRectIn(stage, $("remoteVideo"));
+      var fx = dr.left + (d.from2.x || 0) * dr.width, fy = dr.top + (d.from2.y || 0) * dr.height;
+      var tx = dr.left + (d.to.x || 0) * dr.width, ty = dr.top + (d.to.y || 0) * dr.height;
+      ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
+      return;
+    }
+    if (d.type === "draw-clear"){
+      if (d.mid){ if (seenDraw[d.mid]) return; seenDraw[d.mid] = 1; }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    if (d.type === "control-request"){
+      /* Real request over the room channel: only the addressed peer answers.
+         (The preview artifact opened this dialog locally as a simulation.) */
+      if (d.to !== clientId) return;
+      controlRequestFrom = d.from;
+      $("dlgText").textContent = (d.name || "زميلك") + " يطلب التحكم بمؤشرك داخل المتصفح حتى يساعدك مباشرة على شاشتك. إذا وافقت، مؤشره يظهر عندك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك — وتقدر توقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا».";
+      $("dialogBack").classList.add("show");
+      return;
+    }
+    if (d.type === "control-response"){
+      if (d.to !== clientId) return;
+      if (d.approved){
+        controlActive = true;
+        say("<strong>تمت الموافقة — أنت تتحكم الآن.</strong> مؤشرك يظهر عند زميلك بعلامة «يتحكم»، ونقراتك تظهر وميض على شاشته. أوقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا» بلوحة الصلاحيات.");
+        showTag("أنت تتحكم الآن — مؤشرك مسيطر");
       } else {
-        remote.audioEl.srcObject = remote.audioStream;
-        remote.audioEl.play().catch(() => {});
+        controlTarget = "";
+        say("انرفض طلب التحكم. المؤشر المباشر والرسم يشتغلون بدون أي صلاحية تحكم — آمن وكافٍ لأغلب الشغل.");
       }
-      track.onended = () => { try { remote.audioStream.removeTrack(track); } catch {} updateMediaUI(); };
-      updateMediaUI();
       return;
     }
-    // video: camera vs screen, kept in separate streams
-    // Never attach an ended track — that is exactly the black-screen case.
-    if (track.readyState === 'ended') {
-      const remote0 = getRemote(peerId);
-      remote0.blackTrack = true;
-      updateMediaUI();
+    if (d.type === "control-stop"){
+      if (d.to !== clientId) return;
+      if (controlGrantedTo === d.from || controlGranted){
+        controlGranted = false; controlGrantedTo = "";
+        var ps0 = $("permState");
+        ps0.classList.remove("granted");
+        ps0.textContent = "التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.";
+        $("revokeBtn").disabled = true;
+        renderPeers();
+        say("انوقف التحكم فورًا ورجعت السيطرة الكاملة إلك.");
+      }
+      if (controlActive){
+        controlActive = false; controlTarget = "";
+        say("أوقف زميلك التحكم — رجع مؤشرك مؤشر عادي.");
+      }
       return;
     }
-    const media = classifyTrack(track);
-    const target = media === 'screen' ? remote.screenStream : remote.camStream;
-    remote.blackTrack = false;
-    const other = media === 'screen' ? remote.camStream : remote.screenStream;
-    try { other.removeTrack(track); } catch {}
-    if (!target.getTracks().includes(track)) target.addTrack(track);
-    if (media === 'screen') remote.screenSharing = true; else remote.camOn = true;
-    track.onended = () => {
-      try { target.removeTrack(track); } catch {}
-      if (media === 'screen') remote.screenSharing = liveVideoTracks(remote.screenStream).length > 0;
-      else remote.camOn = liveVideoTracks(remote.camStream).length > 0;
-      updateMediaUI();
+    if (d.type === "ping"){
+      var pingHost = pointerHost();
+      var pingRect = videoRectIn(pingHost.box, pingHost.video);
+      spawnPingPx(pingHost.box, pingRect.left + (d.x || 0) * pingRect.width, pingRect.top + (d.y || 0) * pingRect.height, "blue");
+      relayToOtherPeers(d, fromPeerId);
+      return;
+    }
+    /* presence / hello / heartbeat all upsert the member */
+    var isNew = !peers[d.from];
+    var prevPeer = peers[d.from] || {};
+    peers[d.from] = {
+      name: d.name || prevPeer.name || "مشارك",
+      sharing: !!d.sharing, cam: !!d.cam, lastSeen: Date.now(),
+      cid: d.cid || prevPeer.cid || "",
+      sid: d.sid || prevPeer.sid || (d._viaWs ? d.from : ""),
+      viaWs: !!(d._viaWs || prevPeer.viaWs)
     };
-    if (e.streams && e.streams[0]) {
-      e.streams[0].onremovetrack = (ev) => {
-        try { target.removeTrack(ev.track); } catch {}
-        updateMediaUI();
-      };
+    /* Cross-link the same person's entry from the other transport, so media
+       always targets their company-server id. */
+    var thisPeer = peers[d.from];
+    if (thisPeer.cid && thisPeer.sid){
+      Object.keys(peers).forEach(function(k){
+        if (k !== d.from && (peers[k].cid === thisPeer.cid || peers[k].sid === thisPeer.sid)){
+          peers[k].cid = thisPeer.cid; peers[k].sid = thisPeer.sid;
+        }
+      });
     }
-    updateMediaUI();
-  };
-  pc.onconnectionstatechange = () => {
-    const remote = getRemote(peerId);
-    remote.connectionState = pc.connectionState;
-    setConn(pc.connectionState === 'connected' ? 'متصل ✓' : pc.connectionState);
-    updateMediaUI();
-  };
-  if (initiator) {
-    const dc = pc.createDataChannel('fs');
-    setupDC(peerId, dc);
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    sendSignal({ type: 'offer', to: peerId, sdp: offer });
-  } else {
-    pc.ondatachannel = (e) => setupDC(peerId, e.channel);
-  }
-  return pc;
-}
-
-async function renegotiate(peerId) {
-  const pc = state.pcs.get(peerId);
-  if (!pc) return;
-  if (state.initiators.get(peerId)) {
-    if (pc.signalingState !== 'stable' || pc._negotiating) return;
-    pc._negotiating = true;
-    try {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      sendSignal({ type: 'offer', to: peerId, sdp: offer });
-    } catch (e) { console.error('renegotiate failed', e); }
-    pc._negotiating = false;
-  } else {
-    sendTo(peerId, { kind: 'renegotiate-request' });
-  }
-}
-async function renegotiateAll() { for (const id of state.pcs.keys()) await renegotiate(id); }
-
-// Add one local track to every PC + announce its type + renegotiate.
-async function addLocalTrack(track, stream, media) {
-  state.trackInfo.set(track.id, media);
-  for (const peerId of state.pcs.keys()) {
-    const pc = state.pcs.get(peerId);
-    if (!pc) continue;
-    if (!pc.getSenders().some(s => s.track === track)) pc.addTrack(track, stream);
-    sendTo(peerId, { kind: 'track-info', trackId: track.id, media });
-  }
-  await renegotiateAll();
-}
-async function removeLocalTrack(track) {
-  if (!track) return;
-  for (const pc of state.pcs.values()) {
-    const sender = pc.getSenders().find(s => s.track === track);
-    if (sender) { try { pc.removeTrack(sender); } catch {} }
-  }
-  await renegotiateAll();
-}
-
-function closePC(peerId) {
-  const pc = state.pcs.get(peerId); if (pc) pc.close();
-  state.pcs.delete(peerId); state.initiators.delete(peerId); state.dcs.delete(peerId);
-  const r = state.remote.get(peerId);
-  if (r && r.audioEl) { try { r.audioEl.pause(); r.audioEl.srcObject = null; } catch {} }
-  state.remote.delete(peerId);
-}
-
-function setupDC(peerId, dc) {
-  state.dcs.set(peerId, dc);
-  dc.onopen = () => setConn('متصل ✓ (قناة مباشرة)');
-  dc.onmessage = (ev) => { try { handleDataMessage(JSON.parse(ev.data), 'dc'); } catch {} };
-}
-
-function broadcastData(obj) {
-  obj.id = obj.id || uid();
-  obj.from = state.myId; obj.fromName = state.name;
-  const data = JSON.stringify(obj);
-  for (const peerId of state.peers.keys()) {
-    const dc = state.dcs.get(peerId);
-    if (dc && dc.readyState === 'open') dc.send(data);
-    else sendSignal(obj);
-  }
-}
-function sendTo(peerId, obj) {
-  obj.id = obj.id || uid(); obj.from = state.myId; obj.fromName = state.name;
-  const dc = state.dcs.get(peerId);
-  if (dc && dc.readyState === 'open') dc.send(JSON.stringify(obj));
-  else sendSignal({ ...obj, to: peerId });
-}
-
-// ---------- Data messages (pointer / draw / chat / control / track state) ----------
-function handleDataMessage(msg, via) {
-  if (!msg || !msg.id || state.seenIds.has(msg.id)) return;
-  state.seenIds.add(msg.id);
-  if (state.seenIds.size > 2000) state.seenIds.clear();
-  const peer = state.peers.get(msg.from) || { name: msg.fromName || 'زميل', color: '#38bdf8' };
-  if (msg.kind === 'renegotiate-request') {
-    // Only the initiator creates the new offer.
-    if (state.initiators.get(msg.from)) renegotiate(msg.from);
-    return;
-  }
-  if (msg.kind === 'track-info' && msg.trackId) {
-    state.trackInfo.set(msg.trackId, msg.media === 'screen' ? 'screen' : (msg.media === 'audio' ? 'audio' : 'camera'));
-    // A track may already have arrived and been mis-classified by label;
-    // move it to the right stream now.
-    const remote = state.remote.get(msg.from);
-    if (remote) {
-      const all = [...remote.camStream.getTracks(), ...remote.screenStream.getTracks()];
-      for (const t of all) {
-        if (t.id !== msg.trackId) continue;
-        const want = msg.media === 'screen' ? remote.screenStream : remote.camStream;
-        const other = msg.media === 'screen' ? remote.camStream : remote.screenStream;
-        try { other.removeTrack(t); } catch {}
-        if (!want.getTracks().includes(t)) want.addTrack(t);
+    renderPeers();
+    if (d.type === "hello") announcePresence();
+    if (isNew){
+      /* Push any live local streams straight to the newcomer over the mesh —
+         only over the company-server connection (its id is the media key). */
+      if (thisPeer.viaWs && thisPeer.sid === d.from){
+        if (shareStream) startOutgoing(d.from, shareStream, "share");
+        if (camStream) startOutgoing(d.from, camStream, "cam");
+        if (micStream && micOn) startOutgoing(d.from, micStream, "mic");
       }
+      if (d.type !== "heartbeat") addSystemMsg("انضم " + (d.name || "مشارك") + " إلى الغرفة " + roomCode + ".");
     }
-    updateMediaUI();
-    return;
   }
-  if (msg.kind === 'screen-state') {
-    const remote = getRemote(msg.from);
-    remote.screenSharing = !!msg.sharing;
-    if (!msg.sharing) { /* tracks ending will clear the stream; keep state in sync */ }
-    updateMediaUI();
-    return;
+  function prunePeers(){
+    var now = Date.now(), changed = false;
+    Object.keys(peers).forEach(function(id){
+      if (now - (peers[id].lastSeen || 0) > 9000){ delete peers[id]; changed = true; }
+    });
+    if (changed) renderPeers();
   }
-  if (msg.kind === 'cam-state') {
-    const remote = getRemote(msg.from);
-    remote.camOn = !!msg.on;
-    updateMediaUI();
-    return;
+  function setupRoomSync(){
+    teardownRoomSync(false);
+    peers = {}; seenChat = {}; renderPeers();
+    if ("BroadcastChannel" in window){
+      try {
+        bc = new BroadcastChannel("tfs-meeting-" + roomCode);
+        bc.onmessage = function(ev){ handleRoomData(ev.data || {}); };
+      } catch(e){ bc = null; }
+    }
+    bcPost({ type: "hello", sharing: false, cam: false });
+    announcePresence();
+    heartbeatInt = setInterval(function(){ announcePresence({ type: "heartbeat" }); prunePeers(); }, 3000);
+    pruneInt = setInterval(prunePeers, 3000);
+    shareWaitInt = setInterval(refreshShareWait, 1500);
+    startMeshRoom();
   }
-  if (msg.kind === 'mic-state') {
-    const remote = getRemote(msg.from);
-    remote.micOn = !!msg.on;
-    updateMediaUI();
-    return;
+  function teardownRoomSync(announceLeave){
+    if (announceLeave) roomSend({ type: "leave" });
+    if (heartbeatInt) clearInterval(heartbeatInt);
+    if (pruneInt) clearInterval(pruneInt);
+    if (shareWaitInt) clearInterval(shareWaitInt);
+    heartbeatInt = pruneInt = shareWaitInt = null;
+    stopMeshRoom();
+    if (bc){ try { bc.close(); } catch(e){} bc = null; }
+    peers = {};
   }
-  if (msg.kind === 'pointer') showPointer(msg.from, peer, msg.x, msg.y, msg.controlling);
-  else if (msg.kind === 'pointer-click') showClick(msg.x, msg.y, peer);
-  else if (msg.kind === 'draw') {
-    const a = videoFracToStagePct(msg.from2.x, msg.from2.y), b = videoFracToStagePct(msg.to.x, msg.to.y);
-    drawSegment({ x: a.left / 100, y: a.top / 100 }, { x: b.left / 100, y: b.top / 100 }, peer.color);
-  }
-  else if (msg.kind === 'draw-clear') ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
-  else if (msg.kind === 'chat') addChat(peer, peer.name, msg.text);
-  else if (msg.kind === 'control-request') onControlRequest(msg.from, peer);
-  else if (msg.kind === 'control-response') onControlResponse(msg);
-  else if (msg.kind === 'control-stop') onControlStop(msg.from);
-}
 
-// ---------- Stage / tiles / status ----------
-function updateMediaUI() { updateStage(); renderTiles(); updateMediaStatus(); }
-
-function pickStageStream() {
-  // Remote screen wins, else the first live remote camera.
-  for (const r of state.remote.values()) if (liveVideoTracks(r.screenStream).length) return r.screenStream;
-  for (const r of state.remote.values()) if (liveVideoTracks(r.camStream).length) return r.camStream;
-  return null;
-}
-function updateStage() {
-  const stream = pickStageStream();
-  const video = $('remoteVideo');
-  if (stream) {
-    if (video.srcObject !== stream) {
-      video.srcObject = stream;
-      stagePlaying = false;
-      // Keep the placeholder visible until the video REALLY plays
-      // (see black-screen guard above) — never show a silent black stage.
-      setStagePlaceholder('<b>جارٍ استقبال الفيديو…</b><br>تم الاتصال بالزميل، والفيديو قيد التشغيل.');
-      video.play().catch(() => {});
-      checkStageVideo();
-    } else if (stagePlaying || (video.videoWidth > 0 && !video.paused)) {
-      $('stagePlaceholder').classList.add('hidden');
+  /* ---------- shared room: the CODE is the room key (no host, no takeover) ----------
+     The old design made the first entrant a PeerJS "host" and everyone else
+     its guest: if the host's broker registration dropped, the next entrant
+     silently claimed the free host id and landed in a brand-new EMPTY room
+     with the same code displayed. That split-brain is the reported bug.
+     Now the normalized code keys one room on the company's own signaling
+     server that every device joins identically — there is no host to claim,
+     so the same code can only ever open the same room. Media rides plain
+     WebRTC peer connections in a mesh, signaled over that server; each
+     stream kind (share/cam/mic) is a separate one-way connection owned by
+     its sender, so negotiation is a single offer/answer with no glare. */
+  /* Signalling runs over the company's OWN meeting server (the Future Shield
+     Meeting server the team already runs) — never a public broker. The
+     server only introduces peers and relays small signaling messages;
+     audio, video and screen flow directly between the browsers.
+     Same-host /ws, so this build works on the Railway URL, on localhost,
+     and on the future meeting.thefutureshield.com domain without edits. */
+  var SIGNAL_WS_URL = (window.location.protocol === "https:" ? "wss://" : "ws://") + window.location.host + "/ws";
+  var ICE_CFG = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+  var wsConn = null, wsServerId = "", wsJoined = false, wsReconnectT = null, wsBackoff = 1000;
+  function wsSend(obj){
+    if (wsConn && wsConn.readyState === 1){
+      try { wsConn.send(JSON.stringify(obj)); } catch(e){}
+    }
+  }
+  /* Resolve a room peer id (clientId key, or server id) to the server-side
+     id the company server routes direct messages to. */
+  function sidFor(peerId){
+    if (!peerId) return "";
+    var p = peers[peerId];
+    if (p && p.sid) return p.sid;
+    var k;
+    for (k in peers){ if (peers[k].cid === peerId && peers[k].sid) return peers[k].sid; }
+    return (p && p.viaWs) ? peerId : "";
+  }
+  /* Translate internal room messages into the company server's relay kinds.
+     A "leave" needs no message: the server announces peer-left itself when
+     the socket closes. */
+  function wsRoomSend(msg){
+    if (!wsConn || wsConn.readyState !== 1) return;
+    var out = null;
+    if (msg.type === "presence" || msg.type === "hello" || msg.type === "heartbeat"){
+      out = { type: "track-info", tfsType: msg.type, cid: clientId, sharing: !!msg.sharing, cam: !!msg.cam };
+    } else if (msg.type === "stream-stop"){
+      out = { type: "track-info", tfsType: "stream-stop", cid: clientId, stopKind: msg.kind };
+    } else if (msg.type === "chat"){
+      out = { type: "chat", cid: clientId, text: msg.text, mid: msg.mid };
+    } else if (msg.type === "pointer"){
+      out = { type: "pointer", cid: clientId, x: msg.x, y: msg.y, controlling: !!msg.controlling };
+    } else if (msg.type === "ping"){
+      out = { type: "pointer-click", cid: clientId, x: msg.x, y: msg.y };
+    } else if (msg.type === "draw"){
+      out = { type: "draw", cid: clientId, from2: msg.from2, to: msg.to, mid: msg.mid };
+    } else if (msg.type === "draw-clear"){
+      out = { type: "draw-clear", cid: clientId, mid: msg.mid };
+    } else if (msg.type === "control-request" || msg.type === "control-response" || msg.type === "control-stop"){
+      /* Targeted only: same-browser peers already got this over
+         BroadcastChannel, so skip the server hop when no server id exists
+         (otherwise the server would broadcast it and every peer would see
+         a dialog meant for one person). */
+      var csid = sidFor(msg.to);
+      if (!csid) return;
+      out = { type: msg.type, cid: clientId, approved: !!msg.approved, to: csid };
+    } else if (msg.type === "want"){
+      out = { type: "renegotiate-request", wantKind: msg.kind };
+      var tp = peers[msg.to];
+      if (tp && tp.sid) out.to = tp.sid;
     } else {
-      checkStageVideo();
-    }
-  } else {
-    if (video.srcObject) video.srcObject = null;
-    stagePlaying = false;
-    setStagePlaceholder('<b>بانتظار مشاركة الشاشة</b><br>اضغط «مشاركة الشاشة» بالأسفل، أو انتظر زميلك يشارك شاشته.');
-  }
-}
-
-function renderTiles() {
-  const wrap = $('remoteTiles');
-  if (!wrap) return;
-  wrap.innerHTML = '';
-  let any = false;
-  for (const [peerId, r] of state.remote.entries()) {
-    const name = peerName(peerId);
-    if (liveVideoTracks(r.camStream).length) { wrap.appendChild(makeTile(r.camStream, `${name} — كاميرا`, r.micOn)); any = true; }
-    if (liveVideoTracks(r.screenStream).length) { wrap.appendChild(makeTile(r.screenStream, `${name} — شاشة`, r.micOn)); any = true; }
-  }
-  if (state.sharing && state.screen && state.screen.getVideoTracks().some(t => t.readyState === 'live')) {
-    wrap.appendChild(makeTile(state.screen, 'شاشتك — أنت')); any = true;
-  }
-  wrap.classList.toggle('hidden', !any);
-}
-function makeTile(stream, label, micOn) {
-  const div = document.createElement('div'); div.className = 'tile';
-  const v = document.createElement('video');
-  v.autoplay = true; v.playsInline = true; v.muted = true; v.srcObject = stream;
-  v.play().catch(() => {});
-  const s = document.createElement('span'); s.className = 'tile-label'; s.textContent = label;
-  div.append(v, s);
-  if (micOn !== undefined) {
-    const m = document.createElement('span'); m.className = 'tile-mic' + (micOn ? '' : ' muted');
-    m.textContent = micOn ? '🎙️' : '🔇';
-    div.appendChild(m);
-  }
-  return div;
-}
-
-function updateMediaStatus() {
-  const el = $('mediaStatus');
-  if (!el) return;
-  const lines = [];
-  if (state.peers.size === 0) {
-    lines.push('أنت وحدك في الغرفة الآن — أرسل رمز الغرفة لزميلك لينضم.');
-  }
-  for (const [peerId, r] of state.remote.entries()) {
-    const name = peerName(peerId);
-    const conn = r.connectionState || 'new';
-    const cam = liveVideoTracks(r.camStream).length ? 'الكاميرا: تعمل' : (r.camOn ? 'الكاميرا: متوقفة مؤقتاً' : 'الكاميرا: غير مشاركة');
-    const scr = liveVideoTracks(r.screenStream).length ? 'الشاشة: يشارك الآن' : (r.screenSharing ? 'الشاشة: يشارك (بانتظار الفيديو…)' : 'الشاشة: لا يشارك');
-    lines.push(`${name} — الاتصال: ${conn} · ${cam} · ${scr}`);
-  }
-  const notConnected = [...state.remote.values()].some(r => r.connectionState && r.connectionState !== 'connected');
-  if (notConnected && state.peers.size > 0) {
-    lines.push('⚠️ الاتصال بين المتصفحين لم يكتمل بعد — جرّب إعادة الدخول، وإذا تكرر فالشبكة تحتاج TURN.');
-  }
-  // Black-screen diagnosis: a live track is attached but nothing plays.
-  const stageStream = pickStageStream();
-  if (stageStream && liveVideoTracks(stageStream).length > 0 && !stagePlaying) {
-    lines.push('⚠️ الفيديو المستقبل أسود/متوقف: وصل track لكنه لا يعمل — أوقف المشاركة وأعد تشغيلها من الطرف المشارك.');
-  }
-  if ([...state.remote.values()].some(r => r.blackTrack)) {
-    lines.push('⚠️ وصل مسار فيديو منتهٍ (track ended) من أحد المشاركين — يجب أن يعيد تشغيل الكاميرا/الشاشة.');
-  }
-  // Video/audio are peer-to-peer (WebRTC) — they never go through the server.
-  lines.push('الفيديو والصوت مباشران بين المتصفحين (WebRTC peer-to-peer) — السيرفر يعرّف الأجهزة ببعض فقط.');
-  el.innerHTML = '';
-  for (const line of lines) {
-    const d = document.createElement('div'); d.className = 'media-line'; d.textContent = line; el.appendChild(d);
-  }
-}
-
-// ---------- Participants / chat ----------
-function renderParticipants() {
-  const ul = $('participantsList'); ul.innerHTML = '';
-  const all = [{ id: state.myId, name: state.name + ' (أنت)', email: state.email, color: state.myColor }, ...state.peers.values()];
-  $('countLabel').textContent = String(all.length);
-  for (const p of all) {
-    const li = document.createElement('li');
-    const av = document.createElement('span'); av.className = 'avatar'; av.style.background = p.color; av.textContent = (p.name || '?').trim().charAt(0);
-    const t = document.createElement('span'); t.textContent = p.name;
-    const tag = document.createElement('span'); tag.style.cssText = 'color:var(--muted);font-size:12px';
-    tag.textContent = p.id === state.myId ? 'أنت' : (state.controlGrantedTo === p.id ? '· يتحكم بالمؤشر' : '');
-    li.append(av, t, tag); ul.appendChild(li);
-  }
-}
-function addChat(peer, name, text) {
-  const log = $('chatLog'); const div = document.createElement('div'); div.className = 'chat-msg';
-  const time = new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
-  div.innerHTML = `<b></b> <span class="time">${time}</span><br>`;
-  div.querySelector('b').textContent = name;
-  div.appendChild(document.createTextNode(text));
-  log.appendChild(div); log.scrollTop = log.scrollHeight;
-}
-$('chatForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const text = $('chatInput').value.trim(); if (!text) return;
-  addChat(null, state.name + ' (أنت)', text);
-  broadcastData({ kind: 'chat', text });
-  $('chatInput').value = '';
-});
-
-// ---------- Pointer ----------
-const pointers = new Map();
-function showPointer(peerId, peer, x, y, controlling) {
-  let el = pointers.get(peerId);
-  if (!el) {
-    el = document.createElement('div'); el.className = 'remote-pointer';
-    el.innerHTML = `<span class="cursor">➤</span><span class="tag"></span>`;
-    $('pointerLayer').appendChild(el); pointers.set(peerId, el);
-  }
-  el.querySelector('.tag').textContent = peer.name + (controlling ? ' · يتحكم' : '');
-  el.querySelector('.tag').style.color = peer.color;
-  const pos = videoFracToStagePct(x, y);
-  el.style.left = pos.left + '%'; el.style.top = pos.top + '%';
-  el.style.opacity = '1';
-  clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = '0.25'; }, 4000);
-}
-function removePointer(peerId) { const el = pointers.get(peerId); if (el) el.remove(); pointers.delete(peerId); }
-function showClick(x, y, peer) {
-  const r = document.createElement('div'); r.className = 'click-ripple';
-  const pos = videoFracToStagePct(x, y);
-  r.style.left = pos.left + '%'; r.style.top = pos.top + '%'; r.style.borderColor = peer.color || '#fff';
-  $('pointerLayer').appendChild(r); setTimeout(() => r.remove(), 750);
-}
-
-stage.addEventListener('mousemove', (e) => {
-  if (!state.pointerOn) return;
-  const now = Date.now(); if (now - lastPointerSent < 50) return; lastPointerSent = now;
-  const p = clientToVideoFrac(e.clientX, e.clientY);
-  broadcastData({ kind: 'pointer', x: p.x, y: p.y, controlling: state.controlActive });
-});
-stage.addEventListener('click', (e) => {
-  if (drawCanvas.classList.contains('drawing')) return;
-  const p = clientToVideoFrac(e.clientX, e.clientY);
-  broadcastData({ kind: 'pointer-click', x: p.x, y: p.y });
-});
-$('pointerBtn').onclick = () => {
-  state.pointerOn = !state.pointerOn;
-  $('pointerBtn').classList.toggle('on', state.pointerOn);
-  setToolLabel($('pointerBtn'), state.pointerOn ? '👆 المؤشر: مفعّل' : '👆 المؤشر: متوقف');
-};
-
-// ---------- Drawing ----------
-function resizeCanvas() { const r = stage.getBoundingClientRect(); drawCanvas.width = r.width; drawCanvas.height = r.height; }
-window.addEventListener('resize', resizeCanvas);
-function drawSegment(from, to, color) {
-  if (!from || !to) return;
-  ctx.strokeStyle = color || '#f59e0b'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(from.x * drawCanvas.width, from.y * drawCanvas.height); ctx.lineTo(to.x * drawCanvas.width, to.y * drawCanvas.height); ctx.stroke();
-}
-function stagePos(e) { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; }
-drawCanvas.addEventListener('mousedown', (e) => { if (!state.drawing) return; state.isDrawing = true; state.lastDraw = stagePos(e); });
-window.addEventListener('mouseup', () => { state.isDrawing = false; state.lastDraw = null; });
-drawCanvas.addEventListener('mousemove', (e) => {
-  if (!state.isDrawing || !state.lastDraw) return;
-  const p = stagePos(e); // stage fractions, for local drawing
-  drawSegment(state.lastDraw, p, state.myColor);
-  // Send video-content fractions so the other side draws at the same spot.
-  broadcastData({ kind: 'draw', from2: stageFracToVideoFrac(state.lastDraw), to: stageFracToVideoFrac(p) });
-  state.lastDraw = p;
-});
-$('drawBtn').onclick = () => {
-  state.drawing = !state.drawing;
-  drawCanvas.classList.toggle('drawing', state.drawing);
-  $('drawBtn').classList.toggle('on', state.drawing);
-  setToolLabel($('drawBtn'), state.drawing ? '✏️ الرسم: مفعّل' : '✏️ الرسم');
-};
-$('clearDrawBtn').onclick = () => { ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height); broadcastData({ kind: 'draw-clear' }); };
-
-// ---------- Screen share / camera / mic ----------
-$('shareBtn').onclick = async () => {
-  try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-    state.screen = stream; state.sharing = true;
-    // NEVER set remoteVideo to the local screen — it is a remote-only stage.
-    $('shareBtn').classList.add('hidden'); $('stopShareBtn').classList.remove('hidden');
-    const track = stream.getVideoTracks()[0];
-    if (track) {
-      await addLocalTrack(track, stream, 'screen');
-      track.onended = () => stopSharing();
-    }
-    broadcastData({ kind: 'screen-state', sharing: true, trackId: track ? track.id : null });
-    updateMediaUI();
-  } catch (err) { alert(err && err.name === 'NotAllowedError' ? 'رفضت مشاركة الشاشة من المتصفح.' : 'تعذّرت مشاركة الشاشة — جرّب Chrome على HTTPS.'); }
-};
-async function stopSharing() {
-  if (!state.screen) return;
-  const track = state.screen.getVideoTracks()[0];
-  if (track) await removeLocalTrack(track);
-  state.screen.getTracks().forEach(t => t.stop());
-  state.screen = null; state.sharing = false;
-  $('shareBtn').classList.remove('hidden'); $('stopShareBtn').classList.add('hidden');
-  broadcastData({ kind: 'screen-state', sharing: false });
-  updateMediaUI();
-}
-$('stopShareBtn').onclick = () => { stopSharing(); };
-
-$('camBtn').onclick = async () => {
-  try {
-    if (!state.localCam) {
-      state.localCam = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      $('localVideo').srcObject = state.localCam; $('selfView').classList.remove('hidden');
-      state.camOn = true; state.micOn = true;
-      for (const t of state.localCam.getTracks()) {
-        await addLocalTrack(t, state.localCam, t.kind === 'audio' ? 'audio' : 'camera');
-      }
-      $('camBtn').classList.add('on'); setToolLabel($('camBtn'), '📷 الكاميرا: تعمل');
-      $('micBtn').classList.add('on'); setToolLabel($('micBtn'), '🎙️ المايك: يعمل');
-      broadcastData({ kind: 'cam-state', on: true });
-      broadcastData({ kind: 'mic-state', on: true });
-      updateMediaUI();
       return;
     }
-    // Toggle only via track.enabled — no renegotiation needed.
-    state.camOn = !state.camOn;
-    state.localCam.getVideoTracks().forEach(t => t.enabled = state.camOn);
-    $('camBtn').classList.toggle('on', state.camOn);
-    setToolLabel($('camBtn'), state.camOn ? '📷 الكاميرا: تعمل' : '📷 الكاميرا');
-    broadcastData({ kind: 'cam-state', on: state.camOn });
-    updateMediaUI();
-  } catch { alert('تعذّرت الكاميرا — اسمح بالكاميرا والمايك من المتصفح.'); }
-};
-$('micBtn').onclick = async () => {
-  try {
-    // Mic works even if the camera never started: audio-only stream.
-    const audioTrack = () => {
-      if (state.localCam) return state.localCam.getAudioTracks()[0];
-      if (state.localMic) return state.localMic.getAudioTracks()[0];
-      return null;
+    wsSend(out);
+  }
+  function upsertServerPeer(sid, name, silent){
+    if (!sid) return;
+    var isNew = !peers[sid];
+    var prev = peers[sid] || {};
+    peers[sid] = {
+      name: name || prev.name || "مشارك",
+      sharing: !!prev.sharing, cam: !!prev.cam, lastSeen: Date.now(),
+      cid: prev.cid || "", sid: sid, viaWs: true
     };
-    if (!audioTrack()) {
-      state.localMic = await navigator.mediaDevices.getUserMedia({ audio: true });
-      state.micOn = true;
-      for (const t of state.localMic.getTracks()) await addLocalTrack(t, state.localMic, 'audio');
-      $('micBtn').classList.add('on'); setToolLabel($('micBtn'), '🎙️ المايك: يعمل');
-      broadcastData({ kind: 'mic-state', on: true });
-      updateMediaUI();
+    renderPeers();
+    if (isNew && !silent){
+      addSystemMsg("انضم " + (name || "مشارك") + " إلى الغرفة " + roomCode + ".");
+      if (shareStream) startOutgoing(sid, shareStream, "share");
+      if (camStream) startOutgoing(sid, camStream, "cam");
+      if (micStream && micOn) startOutgoing(sid, micStream, "mic");
+    }
+  }
+  /* Everything the company server relays, translated into the room's
+     internal message shapes. The server stamps each relayed message with
+     the sender's server id (from) and display name (fromName), and keeps
+     every room isolated on the server side. */
+  function handleWsMessage(d){
+    if (!d || !d.type) return;
+    if (d.type === "joined"){
+      wsServerId = d.id; wsJoined = true;
+      setSyncStatus(true, "المزامنة بين الأجهزة: متصل بخادم اجتماعات الشركة — نفس الرمز = نفس الغرفة " + roomCode + " على أي جهاز");
+      addSystemMsg("اتصلت بغرفة " + roomCode + " على خادم اجتماعات الشركة الخاص. كل من يدخل بنفس الرمز — موبايل أو كمبيوتر — يدخل هاي الغرفة نفسها ويظهر هنا.");
+      (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true); });
+      renderPeers();
+      announcePresence();
+      Object.keys(peers).forEach(function(k){
+        var p = peers[k];
+        if (p && p.viaWs && p.sid === k){
+          if (shareStream) startOutgoing(k, shareStream, "share");
+          if (camStream) startOutgoing(k, camStream, "cam");
+          if (micStream && micOn) startOutgoing(k, micStream, "mic");
+        }
+      });
       return;
     }
-    state.micOn = !state.micOn;
-    const t = audioTrack();
-    if (t) t.enabled = state.micOn;
-    $('micBtn').classList.toggle('on', state.micOn);
-    setToolLabel($('micBtn'), state.micOn ? '🎙️ المايك: يعمل' : '🎙️ المايك');
-    broadcastData({ kind: 'mic-state', on: state.micOn });
-  } catch { alert('تعذّر المايك — اسمح بالمايك من المتصفح.'); }
-};
-
-// ---------- Control request (in-browser pointer control) ----------
-$('controlBtn').onclick = () => {
-  const target = [...state.peers.keys()][0];
-  if (!target) { alert('لا يوجد مشارك آخر في الغرفة بعد.'); return; }
-  state.controlTarget = target;
-  sendTo(target, { kind: 'control-request' });
-  $('controlBtn').disabled = true; setToolLabel($('controlBtn'), '⏳ بانتظار الموافقة…');
-  toast('أرسلت طلب تحكم — بانتظار موافقة صاحب الشاشة.');
-};
-function onControlRequest(fromId, peer) {
-  state.controlRequestFrom = fromId;
-  $('controlModalText').textContent = `${peer.name} يطلب التحكم بمؤشر الشاشة المشاركة. إذا وافقت، مؤشره يظهر كمؤشر مسيطر ونقراته تظهر علامات على شاشتك. تقدر توقفه فوراً بأي لحظة.`;
-  $('controlModal').classList.remove('hidden');
-}
-$('controlApprove').onclick = () => {
-  $('controlModal').classList.add('hidden');
-  state.controlGrantedTo = state.controlRequestFrom;
-  sendTo(state.controlRequestFrom, { kind: 'control-response', approved: true });
-  $('stopControlBtn').classList.remove('hidden');
-  renderParticipants(); toast('وافقت على التحكم — تقدر توقفه فوراً بأي لحظة.');
-};
-$('controlDeny').onclick = () => {
-  $('controlModal').classList.add('hidden');
-  sendTo(state.controlRequestFrom, { kind: 'control-response', approved: false });
-  state.controlRequestFrom = null;
-};
-function onControlResponse(msg) {
-  $('controlBtn').disabled = false;
-  if (msg.approved) {
-    state.controlActive = true;
-    setToolLabel($('controlBtn'), '🖱️ تتحكم الآن بالمؤشر');
-    $('stopControlBtn').classList.remove('hidden');
-    toast('تمت الموافقة — مؤشرك الآن هو المؤشر المسيطر داخل المتصفح. للإيقاف اضغط «إيقاف التحكم فوراً».');
-  } else {
-    setToolLabel($('controlBtn'), '🖱️ طلب التحكم');
-    toast('تم رفض طلب التحكم.');
+    if (d.type === "peer-joined"){
+      var pj = d.peer || {};
+      upsertServerPeer(pj.id, pj.name, false);
+      announcePresence();
+      return;
+    }
+    if (d.type === "peer-left"){
+      var leftName = (peers[d.id] && peers[d.id].name) || d.name || "مشارك";
+      closePeerSigs(d.id);
+      if (remoteSrc.share === d.id) clearRemoteKind("share");
+      if (remoteSrc.cam === d.id) clearRemoteKind("cam");
+      if (remoteSrc.mic === d.id) clearRemoteKind("mic");
+      Object.keys(peers).forEach(function(k){ if (k === d.id || peers[k].sid === d.id) delete peers[k]; });
+      renderPeers();
+      addSystemMsg("غادر " + leftName + " الغرفة.");
+      return;
+    }
+    if (d.type === "offer" || d.type === "answer" || d.type === "ice-candidate"){
+      handleSignal({
+        type: "signal", from: d.from, kind: d.kind, name: d.fromName,
+        sig: d.type === "ice-candidate" ? "ice" : d.type,
+        sdp: d.sdp, candidate: d.candidate, flow: d.flow, code: roomCode
+      });
+      return;
+    }
+    if (d.type === "track-info"){
+      if (d.tfsType === "stream-stop"){
+        handleRoomData({ type: "stream-stop", from: d.from, kind: d.stopKind, code: roomCode, name: d.fromName });
+      } else {
+        handleRoomData({ type: d.tfsType || "presence", from: d.from, cid: d.cid || "", sid: d.from, _viaWs: true, sharing: !!d.sharing, cam: !!d.cam, code: roomCode, name: d.fromName || d.name || "مشارك" });
+      }
+      return;
+    }
+    if (d.type === "chat"){
+      handleRoomData({ type: "chat", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", text: d.text || "", mid: d.mid, code: roomCode });
+      return;
+    }
+    if (d.type === "pointer"){
+      handleRoomData({ type: "pointer", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", x: d.x, y: d.y, code: roomCode });
+      return;
+    }
+    if (d.type === "pointer-click"){
+      handleRoomData({ type: "ping", from: d.cid || d.from, x: d.x, y: d.y, code: roomCode });
+      return;
+    }
+    if (d.type === "renegotiate-request"){
+      handleRoomData({ type: "want", from: d.from, kind: d.wantKind, to: d.to ? clientId : "", code: roomCode });
+      return;
+    }
+    if (d.type === "draw"){
+      handleRoomData({ type: "draw", from: d.cid || d.from, from2: d.from2, to: d.to, mid: d.mid, code: roomCode });
+      return;
+    }
+    if (d.type === "draw-clear"){
+      handleRoomData({ type: "draw-clear", from: d.cid || d.from, mid: d.mid, code: roomCode });
+      return;
+    }
+    if (d.type === "control-request"){
+      handleRoomData({ type: "control-request", from: d.cid || d.from, name: d.fromName || d.name || "زميلك", to: d.to ? clientId : "", code: roomCode });
+      return;
+    }
+    if (d.type === "control-response"){
+      handleRoomData({ type: "control-response", from: d.cid || d.from, approved: !!d.approved, to: d.to ? clientId : "", code: roomCode });
+      return;
+    }
+    if (d.type === "control-stop"){
+      handleRoomData({ type: "control-stop", from: d.cid || d.from, to: d.to ? clientId : "", code: roomCode });
+      return;
+    }
   }
-}
-function onControlStop(fromId) {
-  if (state.controlGrantedTo === fromId) { state.controlGrantedTo = null; $('stopControlBtn').classList.add('hidden'); renderParticipants(); }
-  if (state.controlActive) { state.controlActive = false; setToolLabel($('controlBtn'), '🖱️ طلب التحكم'); $('stopControlBtn').classList.add('hidden'); }
-}
-$('stopControlBtn').onclick = () => {
-  if (state.controlGrantedTo) sendTo(state.controlGrantedTo, { kind: 'control-stop' });
-  if (state.controlTarget) sendTo(state.controlTarget, { kind: 'control-stop' });
-  broadcastData({ kind: 'control-stop' });
-  state.controlActive = false; state.controlGrantedTo = null; state.controlTarget = null;
-  $('stopControlBtn').classList.add('hidden');
-  $('controlBtn').disabled = false; setToolLabel($('controlBtn'), '🖱️ طلب التحكم');
-  renderParticipants(); toast('تم إيقاف التحكم فوراً.');
-};
+  function startMeshRoom(){
+    meshActive = true;
+    wsBackoff = 1000;
+    setSyncStatus(false, "المزامنة بين الأجهزة: جاري الاتصال بخادم اجتماعات الشركة…");
+    connectWs();
+  }
+  function connectWs(){
+    if (!meshActive) return;
+    var ws;
+    try { ws = new WebSocket(SIGNAL_WS_URL); } catch(e){ scheduleWsReconnect(); return; }
+    wsConn = ws;
+    ws.onopen = function(){
+      if (!meshActive) return;
+      wsBackoff = 1000;
+      wsSend({ type: "join", room: roomCode, name: user.name, email: user.email });
+    };
+    ws.onmessage = function(ev){
+      if (!meshActive) return;
+      var d = null;
+      try { d = JSON.parse(ev.data); } catch(e){ return; }
+      handleWsMessage(d);
+    };
+    ws.onclose = function(){
+      if (wsConn === ws) wsConn = null;
+      wsJoined = false; wsServerId = "";
+      if (meshActive){
+        setSyncStatus(false, "المزامنة بين الأجهزة: انقطع الاتصال بخادم الشركة — جاري إعادة الربط بنفس الغرفة " + roomCode + "…");
+        scheduleWsReconnect();
+      }
+    };
+    ws.onerror = function(){ try { ws.close(); } catch(e){} };
+  }
+  function scheduleWsReconnect(){
+    if (!meshActive || wsReconnectT) return;
+    var delay = wsBackoff;
+    wsBackoff = Math.min(wsBackoff * 2, 10000);
+    wsReconnectT = setTimeout(function(){ wsReconnectT = null; connectWs(); }, delay);
+  }
+  function stopMeshRoom(){
+    meshActive = false;
+    if (wsReconnectT) clearTimeout(wsReconnectT); wsReconnectT = null;
+    Object.keys(sigConns).forEach(function(k){ closeSig(k); });
+    sigConns = {};
+    if (wsConn){ try { wsConn.close(); } catch(e){} wsConn = null; }
+    wsJoined = false; wsServerId = "";
+    remoteSrc = { share: "", cam: "", mic: "" };
+    clearRemoteMedia();
+  }
+  function sendSignal(target, kind, sig, data){
+    var peer = peers[target];
+    var toSid = peer && peer.sid ? peer.sid : (peer && peer.viaWs ? target : "");
+    if (!toSid || !wsConn || wsConn.readyState !== 1) return;
+    var out = { to: toSid, kind: kind };
+    if (sig === "offer"){ out.type = "offer"; out.sdp = data && data.sdp; }
+    else if (sig === "answer"){ out.type = "answer"; out.sdp = data && data.sdp; }
+    else if (sig === "ice"){ out.type = "ice-candidate"; out.candidate = data && data.candidate; out.flow = data && data.flow; }
+    else return;
+    wsSend(out);
+  }
+  function sigKey(peerId, kind, dir){ return peerId + "|" + kind + "|" + dir; }
+  function closeSig(key){
+    var pc = sigConns[key];
+    if (pc){ try { pc.close(); } catch(e){} delete sigConns[key]; }
+    delete outStreams[key];
+  }
+  function closePeerSigs(peerId){
+    Object.keys(sigConns).forEach(function(k){
+      if (k.indexOf(peerId + "|") === 0) closeSig(k);
+    });
+  }
+  function newPeerConn(key){
+    var pc = new RTCPeerConnection(ICE_CFG);
+    sigConns[key] = pc;
+    return pc;
+  }
+  /* Owner side: push one local stream kind to one peer. A healthy connection
+     for the same stream is left alone (re-creating it mid-negotiation used
+     to strand the receiver on the waiting screen); a failed one re-offers
+     itself once, and a peer can force a fresh push with a "want" message. */
+  function startOutgoing(peerId, stream, kind, force){
+    if (!stream || !peerId || peerId === clientId) return;
+    var key = sigKey(peerId, kind, "out");
+    var existing = sigConns[key];
+    if (!force && existing && outStreams[key] === stream.id &&
+        existing.connectionState !== "failed" && existing.connectionState !== "closed" &&
+        existing.signalingState !== "closed"){
+      return;
+    }
+    closeSig(key);
+    outStreams[key] = stream.id;
+    var pc = newPeerConn(key);
+    stream.getTracks().forEach(function(t){ try { pc.addTrack(t, stream); } catch(e){} });
+    pc.onicecandidate = function(ev){
+      if (ev.candidate) sendSignal(peerId, kind, "ice", { candidate: ev.candidate.toJSON(), flow: "offer" });
+    };
+    pc.onconnectionstatechange = function(){
+      if (sigConns[key] !== pc) return;
+      if (pc.connectionState === "failed"){
+        closeSig(key);
+        setTimeout(function(){
+          var cur = localStreamFor(kind);
+          if (cur && cur.id === stream.id && peers[peerId]) startOutgoing(peerId, cur, kind, true);
+        }, 1800);
+      }
+    };
+    pc.createOffer().then(function(offer){
+      return pc.setLocalDescription(offer);
+    }).then(function(){
+      sendSignal(peerId, kind, "offer", { sdp: pc.localDescription });
+    }).catch(function(){});
+  }
+  function broadcastLocalStream(stream, kind){
+    Object.keys(peers).forEach(function(peerId){ startOutgoing(peerId, stream, kind); });
+  }
+  function stopBroadcastStream(kind){
+    Object.keys(sigConns).forEach(function(k){
+      var parts = k.split("|");
+      if (parts[1] === kind && parts[2] === "out") closeSig(k);
+    });
+    roomSend({ type: "stream-stop", kind: kind });
+  }
+  /* Receiver side + answers + ICE, all keyed by (sender, kind). ICE
+     candidates carry their flow (offer/answer) so each lands on the right
+     connection, and any that arrive early are buffered — never dropped —
+     and flushed as soon as that connection's remote description is set. */
+  function handleSignal(d){
+    var inKey = sigKey(d.from, d.kind, "in");
+    var outKey = sigKey(d.from, d.kind, "out");
+    if (d.sig === "offer"){
+      closeSig(inKey);
+      var pc = newPeerConn(inKey);
+      pc.onicecandidate = function(ev){
+        if (ev.candidate) sendSignal(d.from, d.kind, "ice", { candidate: ev.candidate.toJSON(), flow: "answer" });
+      };
+      pc.ontrack = function(ev){
+        var stream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
+        attachRemoteStream(d.from, d.kind, stream, d.name);
+      };
+      pc.onconnectionstatechange = function(){
+        if (pc.connectionState === "failed"){
+          if (remoteSrc[d.kind] === d.from) clearRemoteKind(d.kind);
+          maybeAutoWant(d.kind, d.from);
+        } else if (pc.connectionState === "closed" && remoteSrc[d.kind] === d.from){
+          clearRemoteKind(d.kind);
+        }
+      };
+      pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){
+        flushIce(inKey, pc);
+        return pc.createAnswer();
+      }).then(function(ans){
+        return pc.setLocalDescription(ans);
+      }).then(function(){
+        sendSignal(d.from, d.kind, "answer", { sdp: pc.localDescription });
+      }).catch(function(){});
+      return;
+    }
+    if (d.sig === "answer"){
+      var opc = sigConns[outKey];
+      if (opc && d.sdp){
+        opc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){
+          flushIce(outKey, opc);
+        }).catch(function(){});
+      }
+      return;
+    }
+    if (d.sig === "ice" && d.candidate){
+      addIce(d.flow === "answer" ? outKey : inKey, d.candidate);
+    }
+  }
+  function attachRemoteStream(fromId, kind, stream, fromName){
+    var who = fromName || (peers[fromId] && peers[fromId].name) || "زميلك";
+    if (kind === "mic"){
+      var au = $("remoteAudio");
+      if (!au){ au = document.createElement("audio"); au.id = "remoteAudio"; au.autoplay = true; document.body.appendChild(au); }
+      au.srcObject = stream;
+      var ap = au.play(); if (ap && ap.catch) ap.catch(function(){});
+      remoteSrc.mic = fromId;
+      say("<strong>" + esc(who) + "</strong> شغّل مايكه — صوته واصلك بنفس الغرفة.");
+      return;
+    }
+    if (kind === "cam"){
+      remoteCamStream = stream; remoteSrc.cam = fromId;
+      var cv = $("remoteCamVideo");
+      cv.srcObject = stream;
+      var cp = cv.play(); if (cp && cp.catch) cp.catch(function(){});
+      $("remoteCamName").textContent = who;
+      var ra2 = $("remoteCamAvatar");
+      ra2.textContent = (who || "؟").trim().charAt(0) || "؟";
+      ra2.className = "avatar " + peerColor(fromId);
+      say("<strong>" + esc(who) + "</strong> شغّل كامرته — صورته ظاهرة عندك هسه ببلاطة وحدها مكتوب عليها اسمه.");
+    } else {
+      remoteShareStream = stream; remoteSrc.share = fromId;
+      var rv = $("remoteVideo");
+      rv.srcObject = stream; rv.style.display = "block";
+      var rp = rv.play(); if (rp && rp.catch) rp.catch(function(){});
+      var sn = $("stageShareName");
+      sn.textContent = who + " — يشارك الشاشة";
+      sn.classList.add("show");
+      showTag(who + " — مشاركة الشاشة");
+      say("<strong>" + esc(who) + "</strong> يشارك شاشته — وصل بث شاشته، جاري إظهار الصورة كاملة على المسرح…");
+    }
+    updateMediaState();
+    refreshShareWait();
+  }
+  function clearRemoteKind(kind){
+    if (kind === "cam"){
+      remoteCamStream = null; remoteSrc.cam = "";
+      var cv = $("remoteCamVideo"); if (cv) cv.srcObject = null;
+    } else if (kind === "share"){
+      remoteShareStream = null; remoteSrc.share = "";
+      var rv = $("remoteVideo"); if (rv){ rv.srcObject = null; rv.style.display = "none"; }
+      var sn = $("stageShareName"); if (sn) sn.classList.remove("show");
+    } else if (kind === "mic"){
+      remoteSrc.mic = "";
+      var au = $("remoteAudio"); if (au) au.srcObject = null;
+    }
+    updateMediaState();
+    refreshShareWait();
+  }
+  function clearRemoteMedia(){
+    remoteShareStream = null; remoteCamStream = null;
+    remoteSrc = { share: "", cam: "", mic: remoteSrc.mic || "" };
+    var rv = $("remoteVideo"); if (rv){ rv.srcObject = null; rv.style.display = "none"; }
+    var cv = $("remoteCamVideo"); if (cv) cv.srcObject = null;
+    var sn2 = $("stageShareName"); if (sn2) sn2.classList.remove("show");
+    var sw = $("shareWait"); if (sw) sw.classList.remove("show");
+    shareWaitSince = 0; shareWaitPeer = "";
+  }
+  /* The waiting state for a colleague's screen: shown by name while a share
+     is announced (or its signal arrived) but no actual frames have rendered
+     yet — and it actively asks the sender to re-push instead of sitting
+     silent forever, which was the reported "stuck on waiting" bug. */
+  function refreshShareWait(){
+    var el = $("shareWait");
+    if (!el) return;
+    var now = Date.now();
+    var sharerId = "", sharerName = "";
+    Object.keys(peers).forEach(function(id){
+      if (peers[id].sharing && !sharerId){ sharerId = id; sharerName = peers[id].name || "زميلك"; }
+    });
+    var rv = $("remoteVideo");
+    var framesOk = !!(remoteShareStream && rv && rv.videoWidth > 0);
+    if (framesOk){
+      if (el.classList.contains("show")) say("<strong>وصلت الشاشة.</strong> صورة شاشة " + esc(sharerName || "زميلك") + " ظاهرة عندك الآن كاملة وواضحة على المسرح.");
+      el.classList.remove("show");
+      shareWaitSince = 0; shareWaitPeer = "";
+      return;
+    }
+    if (!sharerId && !remoteShareStream){
+      el.classList.remove("show");
+      shareWaitSince = 0; shareWaitPeer = "";
+      return;
+    }
+    shareWaitPeer = sharerId || remoteSrc.share;
+    if (!shareWaitSince) shareWaitSince = now;
+    if (remoteShareStream){
+      $("shareWaitTitle").textContent = "وصلت إشارة الشاشة لكن الصورة لم تظهر بعد…";
+      $("shareWaitText").textContent = "الاتصال والمؤشر واصلان، لكن فريمات الشاشة نفسها لم تصل بعد. جاري طلب إعادة الإرسال تلقائيًا — أو اضغط الزر الآن. إذا تكررت، خلي زميلك يوقف المشاركة ويعيدها، وتأكدوا أن الشبكة مستقرة.";
+    } else {
+      $("shareWaitTitle").textContent = (sharerName || "زميلك") + " يشارك شاشته الآن — بانتظار وصول الصورة…";
+      $("shareWaitText").textContent = "وصل إعلان المشاركة والمؤشر يتحرك، لكن بث الشاشة نفسه لم يصل بعد. جاري طلب إعادة الإرسال تلقائيًا — أو اضغط الزر الآن.";
+    }
+    el.classList.add("show");
+    if (now - shareWaitSince > 3500) maybeAutoWant("share", shareWaitPeer);
+  }
+  function addSystemMsg(text){
+    var d = document.createElement("div"); d.className = "msg";
+    var b = document.createElement("b"); b.textContent = "النظام";
+    d.appendChild(b); d.appendChild(document.createTextNode(text));
+    $("chatLog").appendChild(d); $("chatLog").scrollTop = $("chatLog").scrollHeight;
+  }
+  function addChatMsg(name, text, mine){
+    var d = document.createElement("div"); d.className = "msg";
+    var b = document.createElement("b"); b.textContent = mine ? name + " — أنت" : name;
+    d.appendChild(b); d.appendChild(document.createTextNode(text));
+    $("chatLog").appendChild(d); $("chatLog").scrollTop = $("chatLog").scrollHeight;
+  }
+  window.addEventListener("beforeunload", function(){ roomSend({ type: "leave" }); });
 
-// ---------- Toolbar auto-hide (Zoom-style) ----------
-// Shows on any mouse move / touch / key press, hides ~3s after idle.
-// It never disappears permanently — any movement brings it back.
-let toolbarTimer = null;
-function showToolbar() {
-  const w = $('stageWrap');
-  if (!w) return;
-  w.classList.remove('controls-hidden');
-  clearTimeout(toolbarTimer);
-  toolbarTimer = setTimeout(() => w.classList.add('controls-hidden'), 3000);
-}
-['mousemove', 'touchstart', 'keydown'].forEach((ev) => document.addEventListener(ev, showToolbar, { passive: true }));
-showToolbar();
+  /* ---------- join flow ---------- */
+  function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
+  function enterRoom(name, email, code){
+    user.name = name; user.email = email; roomCode = normalizeCode(code) || String(code || "").toUpperCase();
+    /* Put the room in the address bar, so the link the user copies from now on
+       carries this exact room and opens the same room on the other device. */
+    try {
+      var qs2 = new URLSearchParams(window.location.search || "");
+      qs2.set("room", roomCode);
+      window.history.replaceState(null, "", "?" + qs2.toString());
+    } catch(e){}
+    var initial = name.trim().charAt(0) || "؟";
+    $("userAvatar").textContent = initial;
+    $("meAvatar").textContent = initial;
+    $("userChipName").textContent = name;
+    $("meName").textContent = name + " — أنت";
+    $("myPtrTag").textContent = name + " — أنت تأشّر";
+    $("roomCodeChip").textContent = roomCode;
+    $("aloneCode").textContent = roomCode;
+    $("myCamName").textContent = name + " — أنت";
+    $("myCamAvatar").textContent = initial;
+    $("waitHint").textContent = "شارك رمز الغرفة " + roomCode + " ويا زميلك حتى يدخل من جهازه — يظهر هنا أول ما ينضم فعليًا.";
+    if (testStream){
+      testStream.getTracks().forEach(function(t){ t.stop(); }); testStream = null;
+      var tv = $("testVideo"); tv.srcObject = null; tv.style.display = "none";
+      $("testCamBtn").textContent = "اختبار الكاميرا قبل الدخول";
+    }
+    updateMediaState();
+    $("lobbyView").classList.add("hidden");
+    $("roomView").classList.add("show");
+    window.scrollTo(0, 0);
+    fitCanvas();
+    t0 = Date.now();
+    if (timerInt) clearInterval(timerInt);
+    timerInt = setInterval(tickTimer, 1000); tickTimer();
+    setupRoomSync();
+    say("<strong>أهلًا بيك، " + esc(name) + ".</strong> أنت داخل الغرفة <strong>" + esc(roomCode) + "</strong> وجاري ربطك بيها عبر الأجهزة — شارة «المزامنة» فوق تتحول لمتصلة أول ما يكتمل الربط. أي واحد يفتح نفس الرابط من موبايله أو كمبيوتره ويدخل بنفس الرمز <strong>" + esc(roomCode) + "</strong> يدخل هاي الغرفة نفسها، يظهر اسمه بقائمة المشاركين فورًا، وتشوفون شاشات بعض وتسمعون بعض. اضغط «شارك شاشتك» أو «الكاميرا» أو «المايك» وكلها توصل للبقية بنفس اللحظة.");
+    addSystemMsg("انضم " + name + " إلى الغرفة " + roomCode + ".");
+  }
+  function tickTimer(){
+    if (!t0) return;
+    var s = Math.floor((Date.now()-t0)/1000), h = Math.floor(s/3600), m = Math.floor((s%3600)/60), ss = s%60;
+    function p(n){ return (n<10?"0":"")+n; }
+    $("timer").textContent = (h>0 ? p(h)+":" : "") + p(m) + ":" + p(ss);
+  }
+  $("joinForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var name = $("inName").value.trim();
+    var email = $("inEmail").value.trim();
+    var code = $("inCode").value.trim();
+    var okName = fieldValid($("fName"), name.length >= 2);
+    var okEmail = fieldValid($("fEmail"), /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+    var okCode = fieldValid($("fCode"), normalizeCode(code).length >= 4);
+    if (okName && okEmail && okCode) enterRoom(name, email, normalizeCode(code));
+  });
+  ["inName","inEmail","inCode"].forEach(function(id){
+    $(id).addEventListener("input", function(){ $(id).closest(".field").classList.remove("invalid"); });
+  });
+  $("linkJoinBtn").addEventListener("click", function(){
+    var v = $("inLink").value.trim();
+    var found = "";
+    var qm = v.match(/[?&](?:room|code)=([A-Za-z0-9-]+)/i);
+    if (qm) found = qm[1];
+    if (!found){
+      var fm = v.match(/FS[-\s]?[0-9٠-٩۰-۹]{4,}/i);
+      if (fm) found = fm[0];
+    }
+    var norm = normalizeCode(found);
+    if (norm){
+      $("inCode").value = norm;
+      $("fCode").classList.remove("invalid");
+      $("inName").focus();
+      document.querySelector(".entry-card").scrollIntoView({ behavior: "smooth", block: "center" });
+    } else {
+      $("inLink").style.borderColor = "var(--danger)";
+      setTimeout(function(){ $("inLink").style.borderColor = ""; }, 1600);
+    }
+  });
 
-// ---------- Room utils ----------
-$('copyLinkBtn').onclick = async () => {
-  const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(state.room)}`;
-  try { await navigator.clipboard.writeText(url); setToolLabel($('copyLinkBtn'), '✅ تم النسخ'); setTimeout(() => setToolLabel($('copyLinkBtn'), '🔗 نسخ رابط الغرفة'), 2000); }
-  catch { prompt('انسخ رابط الغرفة:', url); }
-};
-$('leaveBtn').onclick = () => location.href = location.pathname;
+  /* ---------- lobby camera test ---------- */
+  $("testCamBtn").addEventListener("click", function(){
+    var vid = $("testVideo"), st = $("testStatus"), btn = $("testCamBtn");
+    if (testStream){
+      testStream.getTracks().forEach(function(t){ t.stop(); }); testStream = null;
+      vid.srcObject = null; vid.style.display = "none";
+      btn.textContent = "اختبار الكاميرا قبل الدخول";
+      st.textContent = "انطفأت كاميرا الاختبار.";
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      st.textContent = "الكاميرا غير متاحة بهاي النافذة — المتصفح أو الإطار المدمج مانعها. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة وحاول مرة ثانية.";
+      return;
+    }
+    st.textContent = "جاري طلب إذن الكاميرا… اضغط «سماح» بالنافذة اللي تظهر هسه.";
+    var req;
+    try { req = navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+    catch(err){ st.textContent = "انمنع طلب الكاميرا من هاي النافذة قبل ما يوصل للمتصفح. افتح رابط الأداة بمتصفح Chrome مباشرة وحاول مرة ثانية."; return; }
+    Promise.resolve(req).then(function(stream){
+      testStream = stream; vid.srcObject = stream; vid.style.display = "block";
+      var p = vid.play(); if (p && p.catch) p.catch(function(){});
+      btn.textContent = "إيقاف اختبار الكاميرا";
+      st.innerHTML = "<strong>الكاميرا تعمل — صورتك ظاهرة فوق.</strong> داخل الغرفة اضغط زر «الكاميرا» وراح تشتغل بنفس الطريقة.";
+    }).catch(function(err){
+      var n = err && err.name ? err.name : "";
+      st.textContent = (n === "NotAllowedError" || n === "SecurityError")
+        ? "انرفض إذن الكاميرا أو النافذة المدمجة منعتها قبل ما يظهر أي طلب. افتح رابط الأداة بمتصفح Chrome مباشرة، واسمح بالكاميرا من أيقونة القفل بجنب شريط العنوان، وبعدها حاول مرة ثانية."
+        : "ما اشتغلت الكاميرا (" + (n || "خطأ غير معروف") + "). تأكد إنها مو مشغولة بتطبيق ثاني، أو افتح الرابط بمتصفح Chrome وحاول مرة ثانية.";
+    });
+  });
 
-function startTimer() {
-  setInterval(() => {
-    const s = Math.floor((Date.now() - state.joinedAt) / 1000);
-    const h = String(Math.floor(s / 3600)).padStart(2, '0'), m = String(Math.floor(s % 3600 / 60)).padStart(2, '0'), sec = String(s % 60).padStart(2, '0');
-    $('timerLabel').textContent = `${h}:${m}:${sec}`;
-  }, 1000);
-}
+  function leaveRoom(){
+    teardownRoomSync(true);
+    stopAllMedia();
+    clearRemoteMedia();
+    if (timerInt) clearInterval(timerInt); t0 = null; $("timer").textContent = "00:00";
+    $("partCount").textContent = "1";
+    if ($("peersList")) $("peersList").innerHTML = "";
+    var wr = $("waitingRow"); if (wr) wr.style.display = "flex";
+    setSyncStatus(false, "المزامنة: غير متصلة");
+    try {
+      var qs3 = new URLSearchParams(window.location.search || "");
+      qs3.delete("room");
+      var rest3 = qs3.toString();
+      window.history.replaceState(null, "", rest3 ? "?" + rest3 : window.location.pathname);
+    } catch(e){}
+    roomCode = "";
+    $("roomView").classList.remove("show");
+    $("lobbyView").classList.remove("hidden");
+    window.scrollTo(0, 0);
+  }
+  $("leaveBtn").addEventListener("click", leaveRoom);
+
+  /* ---------- canvas ---------- */
+  function fitCanvas(){
+    var r = stage.getBoundingClientRect();
+    if (r.width < 4) return;
+    var keep = null;
+    if (canvas.width > 2) { keep = document.createElement("canvas"); keep.width = canvas.width; keep.height = canvas.height; keep.getContext("2d").drawImage(canvas,0,0); }
+    canvas.width = Math.round(r.width); canvas.height = Math.round(r.height);
+    if (keep) ctx.drawImage(keep, 0, 0, canvas.width, canvas.height);
+  }
+  window.addEventListener("resize", fitCanvas);
+
+  /* ---------- helpers ---------- */
+  /* The presentation surface is the one shared screen both sides point at:
+     on the receiver it is the stage (the colleague's share, big); on the
+     sharer it is the small "your screen" preview tile. Pointer overlays live
+     inside whichever surface is active, and coordinates are normalized to
+     the video's actually-displayed rectangle (letterbox-corrected), so a
+     pointer lands on the exact same spot of the same screen on both sides,
+     in both directions, with the owner's name and color. */
+  function pointerHost(){
+    if (remoteShareStream) return { box: stage, video: $("remoteVideo") };
+    if (shareStream) return { box: $("tileMyShare"), video: shareVideo };
+    return { box: stage, video: null };
+  }
+  function layoutPointers(){
+    var h = pointerHost();
+    [myPtr, matePtr, ghostPtr].forEach(function(p){
+      if (p && p.parentNode !== h.box) h.box.appendChild(p);
+    });
+    myPtr.classList.remove("show");
+    matePtr.classList.remove("show");
+    ghostPtr.classList.remove("show"); /* ghost is never shown in production:
+      a controlling colleague's pointer is matePtr tagged "يتحكم" */
+  }
+  function videoRectIn(box, v){
+    var w = box.clientWidth || 0, h = box.clientHeight || 0;
+    if (!v || !v.videoWidth || !v.videoHeight || !w || !h) return { left: 0, top: 0, width: w, height: h };
+    var s = Math.min(w / v.videoWidth, h / v.videoHeight);
+    var vw = v.videoWidth * s, vh = v.videoHeight * s;
+    return { left: (w - vw) / 2, top: (h - vh) / 2, width: vw, height: vh };
+  }
+  function boxPos(e, box){
+    var r = box.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height };
+  }
+  function normToVideo(pos, box, v){
+    var vr = videoRectIn(box, v);
+    if (!vr.width || !vr.height) return { x: pos.nx, y: pos.ny };
+    var vx = (pos.x - vr.left) / vr.width, vy = (pos.y - vr.top) / vr.height;
+    return { x: Math.max(0, Math.min(1, vx)), y: Math.max(0, Math.min(1, vy)) };
+  }
+  function spawnPingPx(box, px, py, cls){
+    var p = document.createElement("div");
+    p.className = "ping" + (cls ? " " + cls : "");
+    p.style.left = px + "px"; p.style.top = py + "px";
+    box.appendChild(p);
+    setTimeout(function(){ p.remove(); }, 1600);
+  }
+  function stagePos(e){
+    var r = stage.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, nx: (e.clientX - r.left)/r.width, ny: (e.clientY - r.top)/r.height };
+  }
+  function spawnPing(nx, ny, cls){
+    var p = document.createElement("div");
+    p.className = "ping" + (cls ? " " + cls : "");
+    p.style.left = (nx*100) + "%"; p.style.top = (ny*100) + "%";
+    stage.appendChild(p);
+    setTimeout(function(){ p.remove(); }, 1600);
+  }
+  function showTag(text){
+    stageTag.textContent = text; stageTag.classList.add("show");
+    clearTimeout(showTag._t);
+    showTag._t = setTimeout(function(){ stageTag.classList.remove("show"); }, 2600);
+  }
+
+  /* ---------- screen share ---------- */
+  function startShare(){
+    hideMediaAlert();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
+      failAlert("share", "مشاركة الشاشة غير متاحة بهاي النافذة",
+        "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر مشاركة الشاشة أصلًا (getDisplayMedia غير موجودة) — ولهذا ما ظهر أي طلب إذن. مشاركة الشاشة تشتغل بس من متصفح Chrome أو Edge على الكمبيوتر بنافذة كاملة: افتح رابط الأداة هناك واضغط الزر مرة ثانية.");
+      return;
+    }
+    say("جاري طلب إذن مشاركة الشاشة… اختار الشاشة أو النافذة من نافذة المتصفح اللي تظهر هسه.");
+    $("shareBtnLabel").textContent = "جاري الطلب…";
+    var req;
+    try { req = navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); }
+    catch(err){
+      $("shareBtnLabel").textContent = "شارك شاشتك";
+      mediaFail("share", "مشاركة الشاشة", err);
+      return;
+    }
+    Promise.resolve(req).then(function(stream){
+      shareStream = stream;
+      shareVideo.srcObject = stream;
+      var p = shareVideo.play(); if (p && p.catch) p.catch(function(){});
+      $("shareBtnLabel").textContent = "إيقاف المشاركة";
+      $("shareBtn").classList.add("active");
+      $("hostState").textContent = "يشارك شاشته الآن";
+      updateMediaState();
+      broadcastLocalStream(stream, "share");
+      announcePresence();
+      showTag("أنت مباشر — مشاركة الشاشة تعمل");
+      say("<strong>أنت مباشر الآن — تشارك شاشتك فعليًا،</strong> وشاشتك توصل هسه لكل من داخل بنفس الغرفة من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة حتى تأشّر عندهم بنفس المكان.");
+      var track = stream.getVideoTracks()[0];
+      if (track) track.addEventListener("ended", stopShare);
+    }).catch(function(err){
+      $("shareBtnLabel").textContent = "شارك شاشتك";
+      mediaFail("share", "مشاركة الشاشة", err);
+    });
+  }
+  function stopShare(){
+    stopBroadcastStream("share");
+    if (shareStream){ shareStream.getTracks().forEach(function(t){ t.stop(); }); shareStream = null; }
+    shareVideo.srcObject = null;
+    $("shareBtnLabel").textContent = "شارك شاشتك";
+    $("shareBtn").classList.remove("active");
+    $("hostState").textContent = "متصل من هذا الجهاز";
+    updateMediaState();
+    announcePresence();
+  }
+  $("shareBtn").addEventListener("click", function(){ shareStream ? stopShare() : startShare(); });
+  $("emptyShareBtn").addEventListener("click", startShare);
+  $("shareWaitBtn").addEventListener("click", function(){
+    if (shareWaitPeer){
+      wantLog["share|" + shareWaitPeer] = { n: 0, at: 0 };
+      roomSend({ type: "want", kind: "share", to: shareWaitPeer });
+      say("طلبنا من زميلك إعادة إرسال شاشته — إذا ما وصلت خلال ثوانٍ، خليه يوقف المشاركة ويعيد تشغيلها.");
+    }
+  });
+  /* Copy helpers for the alone-in-room invite card. */
+  function copyText(text, okMsg){
+    function done(){
+      var ok = $("copyOk");
+      if (ok){ ok.textContent = okMsg; setTimeout(function(){ ok.textContent = ""; }, 2600); }
+    }
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch(e){}
+      ta.remove(); done();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else fallback();
+  }
+  $("copyCodeBtn").addEventListener("click", function(){ copyText(roomCode, "تم نسخ الرمز"); });
+  /* Copy the current page link with this room in it (?room=…), so the
+     colleague opens the exact same room straight from the link. */
+  $("copyLinkBtn").addEventListener("click", function(){
+    var qsL = new URLSearchParams(window.location.search || "");
+    qsL.set("room", roomCode);
+    copyText(window.location.origin + window.location.pathname + "?" + qsL.toString(), "تم نسخ رابط الغرفة");
+  });
+  /* Zoom-style rest: the toolbar fades back when the mouse rests and wakes
+     on any movement — it never becomes unreachable, hover restores it. */
+  var toolbarIdleT = null;
+  function wakeToolbar(){
+    var tb = $("toolbar");
+    if (!tb) return;
+    tb.classList.remove("idle");
+    if (toolbarIdleT) clearTimeout(toolbarIdleT);
+    toolbarIdleT = setTimeout(function(){ tb.classList.add("idle"); }, 4000);
+  }
+  document.addEventListener("mousemove", function(){ if (roomCode) wakeToolbar(); });
+  document.addEventListener("touchstart", function(){ if (roomCode) wakeToolbar(); }, { passive: true });
+
+  /* ---------- camera ---------- */
+  function stopCamera(){
+    stopBroadcastStream("cam");
+    if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; }
+    camVideo.srcObject = null;
+    $("camBtnLabel").textContent = "الكاميرا"; $("camBtn").classList.remove("active"); $("camBtn").classList.add("off");
+    updateMediaState();
+    announcePresence();
+    say("انطفأت الكاميرا.");
+  }
+  function startCamera(){
+    hideMediaAlert();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      failAlert("cam", "الكاميرا غير متاحة بهاي النافذة",
+        "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر الوصول للكاميرا أصلًا — ولهذا ما ظهر أي طلب إذن. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة، واسمح بالكاميرا من أيقونة القفل بجنب شريط العنوان، وبعدها اضغط الزر مرة ثانية.");
+      return;
+    }
+    say("جاري طلب إذن الكاميرا… إذا ظهرت نافذة سماح اضغط «سماح / Allow».");
+    $("camBtnLabel").textContent = "جاري الطلب…";
+    var req;
+    try { req = navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+    catch(err){
+      $("camBtnLabel").textContent = "الكاميرا";
+      mediaFail("cam", "الكاميرا", err);
+      return;
+    }
+    Promise.resolve(req).then(function(stream){
+      camStream = stream; camVideo.srcObject = stream;
+      var p = camVideo.play(); if (p && p.catch) p.catch(function(){});
+      $("camBtnLabel").textContent = "إيقاف الكاميرا"; $("camBtn").classList.add("active"); $("camBtn").classList.remove("off");
+      updateMediaState();
+      broadcastLocalStream(stream, "cam");
+      announcePresence();
+      showTag("أنت مباشر — الكاميرا تعمل");
+      say("<strong>أنت مباشر الآن — الكاميرا شغالة،</strong> وصورتك توصل هسه لكل من داخل بنفس الغرفة من أي جهاز، وتظهر صورتك هنا على جهازك بنفس الوقت.");
+      var track = stream.getVideoTracks()[0];
+      if (track) track.addEventListener("ended", stopCamera);
+    }).catch(function(err){
+      $("camBtnLabel").textContent = "الكاميرا";
+      mediaFail("cam", "الكاميرا", err);
+    });
+  }
+  $("camBtn").addEventListener("click", function(){ camStream ? stopCamera() : startCamera(); });
+  $("emptyCamBtn").addEventListener("click", function(){ camStream ? stopCamera() : startCamera(); });
+
+  /* ---------- mic ---------- */
+  function stopMic(){
+    stopBroadcastStream("mic");
+    if (micStream){ micStream.getTracks().forEach(function(t){ t.stop(); }); micStream = null; }
+    micOn = false; $("micBtnLabel").textContent = "المايك"; $("micBtn").classList.remove("active"); $("micBtn").classList.add("off");
+    say("المايك مطفي.");
+  }
+  function startMic(){
+    hideMediaAlert();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      failAlert("mic", "المايك غير متاح بهاي النافذة",
+        "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر الوصول للمايك أصلًا — ولهذا ما ظهر أي طلب إذن. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة واسمح بالمايك من أيقونة القفل، وبعدها حاول مرة ثانية.");
+      return;
+    }
+    say("جاري طلب إذن المايك… إذا ظهرت نافذة سماح اضغط «سماح / Allow».");
+    var req;
+    try { req = navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch(err){ mediaFail("mic", "المايك", err); return; }
+    Promise.resolve(req).then(function(stream){
+      micStream = stream; micOn = true;
+      $("micBtnLabel").textContent = "كتم المايك"; $("micBtn").classList.add("active"); $("micBtn").classList.remove("off");
+      broadcastLocalStream(stream, "mic");
+      say("<strong>المايك شغال.</strong> صوتك يوصل هسه لكل من داخل بنفس الغرفة من أي جهاز عبر نفس اتصال الغرفة.");
+    }).catch(function(err){ mediaFail("mic", "المايك", err); });
+  }
+  $("micBtn").addEventListener("click", function(){ micOn ? stopMic() : startMic(); });
+
+  /* ---------- live pointer ---------- */
+  function setPointer(on){
+    pointerOn = on;
+    $("ptrBtn").classList.toggle("active-gold", on);
+    $("ptrBtn").setAttribute("aria-pressed", on ? "true" : "false");
+    stage.classList.toggle("hide-cursor", on);
+    coordChip.classList.toggle("show", on);
+    if (!on) myPtr.classList.remove("show");
+    say(on ? "<strong>المؤشر المباشر مفعّل.</strong> مؤشرك يظهر باسم «" + esc(user.name || "أنت") + "» — حرّك فوق الشاشة واضغط أي مكان حتى تسوي وميض تنبيه عند الطرف الثاني."
+           : "المؤشر المباشر مطفي.");
+  }
+  $("ptrBtn").addEventListener("click", function(){ setPointer(!pointerOn); });
+
+  stage.addEventListener("pointermove", function(e){
+    var pos = stagePos(e);
+    var onStage = pointerHost().box === stage;
+    if (pointerOn && onStage){
+      myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
+      myPtr.classList.add("show");
+      coordChip.textContent = "x: " + pos.nx.toFixed(3) + " · y: " + pos.ny.toFixed(3);
+      var now = Date.now();
+      if (now - lastPtrSent > 45){
+        lastPtrSent = now;
+        var nv = normToVideo(pos, stage, pointerHost().video);
+        roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
+      }
+    }
+    if (drawing && drawOn){
+      ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(pos.x, pos.y); ctx.stroke();
+      /* REAL in this build: the segment also goes to every peer over the
+         room channel (video-fraction coords, like the pointer), throttled. */
+      var nowD = Date.now();
+      if (nowD - lastDrawSent > 45){
+        lastDrawSent = nowD;
+        roomSend({ type: "draw",
+          from2: normToVideo({ x: lastX, y: lastY }, stage, pointerHost().video),
+          to: normToVideo(pos, stage, pointerHost().video),
+          mid: clientId + "-draw-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) });
+      }
+      lastX = pos.x; lastY = pos.y;
+    }
+  });
+  stage.addEventListener("pointerleave", function(){
+    myPtr.classList.remove("show");
+    ghostPtr.classList.remove("show");
+    drawing = false;
+  });
+  stage.addEventListener("pointerdown", function(e){
+    var pos = stagePos(e);
+    if (drawOn){
+      drawing = true; lastX = pos.x; lastY = pos.y;
+      ctx.fillStyle = "#e3c878"; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, 7); ctx.fill();
+    } else if (pointerOn){
+      spawnPing(pos.nx, pos.ny, "");
+      var nv2 = normToVideo(pos, stage, pointerHost().video);
+      roomSend({ type: "ping", x: nv2.x, y: nv2.y });
+      showTag("أشرت هنا — زميلك يشوف الوميض بنفس المكان");
+    }
+    if (controlGranted) spawnPing(pos.nx, pos.ny, "red");
+  });
+  window.addEventListener("pointerup", function(){ drawing = false; });
+
+  /* Pointing on my own share preview tile: I am the sharer, so this tile IS
+     the shared screen — my pointer and pings go out from here and land on
+     the same spot on the colleague's big stage, and theirs land here. */
+  var myShareTile = $("tileMyShare");
+  myShareTile.addEventListener("pointermove", function(e){
+    if (!shareStream) return;
+    var pos = boxPos(e, myShareTile);
+    if (pointerOn){
+      myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
+      myPtr.classList.add("show");
+      var now = Date.now();
+      if (now - lastPtrSent > 45){
+        lastPtrSent = now;
+        var nv = normToVideo(pos, myShareTile, shareVideo);
+        roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
+      }
+    }
+  });
+  myShareTile.addEventListener("pointerleave", function(){
+    myPtr.classList.remove("show");
+    ghostPtr.classList.remove("show");
+  });
+  myShareTile.addEventListener("pointerdown", function(e){
+    if (!shareStream || !pointerOn) return;
+    var pos = boxPos(e, myShareTile);
+    var nv = normToVideo(pos, myShareTile, shareVideo);
+    spawnPingPx(myShareTile, pos.x, pos.y, "");
+    roomSend({ type: "ping", x: nv.x, y: nv.y });
+  });
+
+  /* ---------- drawing ---------- */
+  $("drawBtn").addEventListener("click", function(){
+    drawOn = !drawOn;
+    canvas.classList.toggle("on", drawOn);
+    $("drawBtn").classList.toggle("active-gold", drawOn);
+    $("drawBtn").setAttribute("aria-pressed", drawOn ? "true" : "false");
+    if (drawOn && pointerOn) setPointer(false);
+    say(drawOn ? "<strong>وضع الرسم مفعّل.</strong> اسحب فوق الشاشة حتى ترسم خطوط توضيحية." : "وضع الرسم مطفي.");
+  });
+  $("clearBtn").addEventListener("click", function(){
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    roomSend({ type: "draw-clear", mid: clientId + "-clear-" + Date.now() });
+    say("انمسح الرسم من على الشاشة — عندك وعند زملائك.");
+  });
+
+  /* ---------- simulate teammate pointer ---------- */
+  function simulateMate(){
+    if (simRunning) return;
+    simRunning = true;
+    var path = [
+      {x:.18, y:.30, wait:500}, {x:.45, y:.22, wait:1100, ping:true},
+      {x:.68, y:.48, wait:1100}, {x:.52, y:.68, wait:1000, ping:true},
+      {x:.30, y:.55, wait:1100}, {x:.78, y:.28, wait:1000, ping:true},
+      {x:.50, y:.45, wait:900}
+    ];
+    matePtr.style.transition = "left 1s ease, top 1s ease";
+    matePtr.style.left = (path[0].x*100) + "%"; matePtr.style.top = (path[0].y*100) + "%";
+    matePtr.classList.add("show");
+    showTag("محاكاة: هكذا يظهر مؤشر زميلك");
+    say("<strong>محاكاة محلية فقط:</strong> المؤشر الأزرق يعرض شكل مؤشر زميل — هاي تجربة توضيحية داخل صفحتك، مو زميل حقيقي. مؤشر زميل حقيقي يصلك عبر قناة الغرفة (خادم الشركة) ويظهر باسمه ولونه.");
+    var i = 0;
+    function step(){
+      if (i >= path.length){
+        setTimeout(function(){ matePtr.classList.remove("show"); simRunning = false; }, 700);
+        return;
+      }
+      var p = path[i++];
+      matePtr.style.left = (p.x*100) + "%"; matePtr.style.top = (p.y*100) + "%";
+      if (p.ping) setTimeout(function(){ spawnPing(p.x, p.y, "blue"); }, 850);
+      setTimeout(step, p.wait);
+    }
+    setTimeout(step, 350);
+  }
+  $("simBtn").addEventListener("click", simulateMate);
+  $("emptySimBtn").addEventListener("click", simulateMate);
+
+  /* ---------- remote control (REAL, in-browser, over the room channel) ----------
+     The requester asks one colleague; the colleague approves/denies in the
+     dialog; while approved, the requester's pointer arrives with the
+     "controlling" flag and shows on the other side tagged "يتحكم", and
+     their pings flash there. Either side can stop instantly. This moves a
+     pointer inside the browser only — moving the other computer's OS mouse
+     still needs a desktop app (Phase 2) and is never claimed here. */
+  function firstPeerId(){
+    var ids = Object.keys(peers);
+    for (var i = 0; i < ids.length; i++){ if (peers[ids[i]] && peers[ids[i]].viaWs) return ids[i]; }
+    return ids[0] || "";
+  }
+  $("ctrlBtn").addEventListener("click", function(){
+    if (controlActive){ say("أنت تتحكم أصلًا — مؤشرك يظهر عند زميلك بعلامة «يتحكم». أوقفه من زر «إيقاف التحكم فورًا»."); return; }
+    var target = firstPeerId();
+    if (!target){ say("لا يوجد مشارك آخر في الغرفة بعد — ادعُ زميلك بنفس الرمز أولًا."); return; }
+    controlTarget = target;
+    roomSend({ type: "control-request", to: target });
+    say("أرسلت طلب تحكم إلى " + esc((peers[target] && peers[target].name) || "زميلك") + " — بانتظار موافقته من نافذة التأكيد عنده.");
+  });
+  $("denyBtn").addEventListener("click", function(){
+    $("dialogBack").classList.remove("show");
+    if (controlRequestFrom) roomSend({ type: "control-response", approved: false, to: controlRequestFrom });
+    controlRequestFrom = "";
+    say("انرفض طلب التحكم. المؤشر المباشر والرسم يشتغلون بدون أي صلاحية تحكم — آمن وكافٍ لأغلب الشغل.");
+  });
+  $("grantBtn").addEventListener("click", function(){
+    $("dialogBack").classList.remove("show");
+    var grantedTo = controlRequestFrom;
+    controlRequestFrom = "";
+    controlGranted = true; controlGrantedTo = grantedTo;
+    if (grantedTo) roomSend({ type: "control-response", approved: true, to: grantedTo });
+    var ps = $("permState");
+    ps.classList.add("granted");
+    ps.innerHTML = "<strong>سمحت بالتحكم داخل المتصفح.</strong> مؤشر زميلك يظهر عندك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك. تقدر توقفه فورًا بأي لحظة من الزر تحت.";
+    $("revokeBtn").disabled = false;
+    renderPeers();
+    showTag("تم منح التحكم — مؤشر زميلك مسيطر الآن");
+    say("<strong>انمنح التحكم.</strong> زميلك يقدر يأشّر وينقّر داخل المتصفح فقط — ماوس نظام التشغيل ما يتحرك، وهذا يحتاج تطبيق سطح مكتب (مرحلة ثانية).");
+  });
+  $("revokeBtn").addEventListener("click", function(){
+    if (controlGrantedTo) roomSend({ type: "control-stop", to: controlGrantedTo });
+    if (controlTarget) roomSend({ type: "control-stop", to: controlTarget });
+    controlGranted = false; controlGrantedTo = "";
+    controlActive = false; controlTarget = "";
+    ghostPtr.classList.remove("show");
+    var ps = $("permState");
+    ps.classList.remove("granted");
+    ps.textContent = "التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.";
+    $("revokeBtn").disabled = true;
+    renderPeers();
+    say("انوقف التحكم فورًا ورجعت السيطرة الكاملة إلك.");
+  });
+
+  /* ---------- end / leave ---------- */
+  function stopAllMedia(){
+    stopShare();
+    if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; camVideo.srcObject = null; $("camBtnLabel").textContent = "الكاميرا"; $("camBtn").classList.remove("active"); $("camBtn").classList.add("off"); }
+    if (micStream){ micStream.getTracks().forEach(function(t){ t.stop(); }); micStream = null; }
+    micOn = false; $("micBtnLabel").textContent = "المايك"; $("micBtn").classList.remove("active"); $("micBtn").classList.add("off");
+    if (pointerOn) setPointer(false);
+    if (drawOn){ drawOn = false; canvas.classList.remove("on"); $("drawBtn").classList.remove("active-gold"); }
+    if (controlGranted || controlActive) $("revokeBtn").click();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hideMediaAlert();
+    updateMediaState();
+  }
+  $("endBtn").addEventListener("click", function(){
+    leaveRoom();
+    $("createRoomBtn").textContent = "+ إنشاء غرفة جديدة برمز خاص";
+  });
+
+  /* ---------- chat ---------- */
+  $("chatForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var v = $("chatInput").value.trim();
+    if (!v) return;
+    addChatMsg(user.name || "أنت", v, true);
+    var mid = clientId + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    seenChat[mid] = 1;
+    roomSend({ type: "chat", text: v, mid: mid });
+    $("chatInput").value = "";
+  });
+
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape"){
+      $("dialogBack").classList.remove("show");
+      if (pointerOn) setPointer(false);
+    }
+  });
+})();
