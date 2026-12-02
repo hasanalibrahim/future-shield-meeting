@@ -372,10 +372,17 @@
     if (isCompanion) renderPopoutChips(ids);
     refreshShareWait();
   }
-  /* Companion pop-out: who is in the room, as small avatar chips. */
+  /* Companion pop-out: who is in the room, as small avatar chips.
+     FS-POPOUT-COUNT-2026-12-02: the pop-out is the sharer's own window, not
+     a separate participant — it lists and counts ONLY the real participants.
+     Its own connection (wsServerId / clientId) is filtered out of the ids,
+     and no "you" chip is added, so the same name (e.g. "Sharer", which the
+     pop-out shares with the main tab via localStorage) can never appear
+     twice and the count can never include the pop-out itself. */
   function renderPopoutChips(ids){
     var chipsEl = $("popoutChips"); if (!chipsEl) return;
     chipsEl.innerHTML = "";
+    var realIds = (ids || []).filter(function(id){ return id && id !== wsServerId && id !== clientId; });
     function chip2(name, id){
       var c = document.createElement("span"); c.className = "p-chip";
       var av = document.createElement("span");
@@ -384,9 +391,8 @@
       var t = document.createElement("span"); t.textContent = name || "مشارك";
       c.appendChild(av); c.appendChild(t); chipsEl.appendChild(c);
     }
-    chip2(user.name || "أنت", clientId);
-    (ids || []).forEach(function(id){ chip2((peers[id] && peers[id].name) || "مشارك", id); });
-    var pc = $("popoutCount"); if (pc) pc.textContent = "في الغرفة: " + (1 + (ids || []).length);
+    realIds.forEach(function(id){ chip2((peers[id] && peers[id].name) || "مشارك", id); });
+    var pc = $("popoutCount"); if (pc) pc.textContent = "في الغرفة: " + realIds.length;
   }
   function announcePresence(extra){
     if (isCompanion) return; /* companions are invisible: never announce presence */
