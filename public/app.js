@@ -37,6 +37,33 @@
   var isCompanion = urlParams.get("popout") === "1";
   if (isCompanion) document.body.classList.add("popout");
   var companionWantAt = {};
+  /* ---------- FS-BATCH1-2026-12-03 ----------
+     Batch 1: join bell (all), waiting room + host, multi-person grid,
+     host controls, TURN via /api/config, rate-limit aware join, hand
+     raise + reactions, mute-on-entry + mic level.
+     Roles seam (design only, no admin built): Owner (TFS) > Company
+     Admin/Manager > Host (this batch) > Participant. Host authority is
+     centralised here (isHost / sendHostCmd / refreshHostUI) and on the
+     server (isHost() + handleHostCmd()) so a future Admin page plugs
+     in through host powers, never around them. */
+  var BRAND = window.FS_BRAND || { company: 'The Future Shield', short: 'Future Shield', website: 'https://www.thefutureshield.com/', domain: 'meeting.thefutureshield.com', limits: { maxParticipants: 10 } };
+  var MAX_PARTICIPANTS = (BRAND.limits && BRAND.limits.maxParticipants) || 10;
+  try { document.title = BRAND.company + ' Meeting'; } catch (e) {}
+  try { var _rn = document.querySelector('.room-name'); if (_rn) _rn.textContent = 'غرفة اجتماع — فريق ' + BRAND.short; } catch (e) {}
+  var isHost = false, hostId = "";
+  var waitingList = {};           // waiting peer id -> {name, email, full}
+  var requestMode = false;        // lobby: request entry (no code) vs direct join
+  var pendingJoinRequest = false;
+  var configToken = "";
+  var iceReady = false, pendingOffers = [];
+  var micMuted = false, hostMuted = false, handRaised = false;
+  var soundsEnabled = true;
+  try { soundsEnabled = localStorage.getItem('tfs-sounds') !== 'off'; } catch (e) {}
+  var remotePeers = {};           // sid -> {name, camStream, micStream, tile, videoEl, audioEl, level}
+  var shareSources = {};          // sid -> share MediaStream (stage shows the first)
+  var localAnalyser = null, localLevelInt = null, lastMutedWarnAt = 0;
+  var peerAnalysers = {};         // sid -> {analyser, data}
+  var lastJoinBell = {};
 
   var user = { name: "", email: "" };
   var roomCode = "";
@@ -52,6 +79,53 @@
   var testStream = null;
 
   function say(html){ statusLine.innerHTML = html; }
+  /* ---------- FS-BATCH1: bell + toasts ----------
+     Bell is generated with WebAudio (two-note chime) — no audio file,
+     so nothing binary has to be pushed. It rings for EVERYONE already
+     inside the room + the host (Hasan's rule), never host-only. The
+     companion pop-out stays silent (the main tab already rings). */
+  var audioCtx = null;
+  function ac(){
+    if (!audioCtx){ try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function(){});
+    return audioCtx;
+  }
+  function tone(freq, t0, dur, vol){
+    var c = ac(); if (!c) return;
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function playBell(kind){
+    if (!soundsEnabled || isCompanion) return;
+    var c = ac(); if (!c) return;
+    var t = c.currentTime + 0.02;
+    if (kind === 'join'){ tone(880, t, 0.5, 0.18); tone(1318.5, t + 0.12, 0.6, 0.15); }
+    else if (kind === 'leave'){ tone(659.3, t, 0.4, 0.14); tone(440, t + 0.12, 0.5, 0.12); }
+    else if (kind === 'waiting'){ tone(1046.5, t, 0.25, 0.16); tone(1046.5, t + 0.3, 0.25, 0.16); tone(1318.5, t + 0.6, 0.4, 0.14); }
+  }
+  function playJoinBell(name){
+    var now = Date.now();
+    if (now - (lastJoinBell[name] || 0) < 3000) return; // same person over 2 transports: ring once
+    lastJoinBell[name] = now;
+    playBell('join');
+  }
+  function showToast(text, kind){
+    var box = $('toasts'); if (!box) return;
+    var d = document.createElement('div');
+    d.className = 'toast' + (kind ? ' ' + kind : '');
+    d.textContent = text;
+    box.appendChild(d);
+    setTimeout(function(){ d.remove(); }, 5000);
+  }
+  function showLobbyNotice(msg){
+    var el = $('testStatus');
+    if (el) el.textContent = msg;
+  }
   /* Any string that came from another participant (their display name above
      all) must be escaped before it goes anywhere near innerHTML. */
   function esc(s){
@@ -66,7 +140,7 @@
   try { inFrame = window.self !== window.top; } catch(e){ inFrame = true; }
 
   function updateMediaState(){
-    var live = !!(shareStream || camStream || remoteShareStream || remoteCamStream);
+    var live = !!(shareStream || camStream || remoteShareStream || Object.keys(remotePeers).length);
     $("liveBadge").classList.toggle("hidden", !live);
     $("sessionDot").classList.toggle("idle", !live);
     /* The stage shows ONLY a colleague's shared screen, big and complete.
@@ -81,8 +155,7 @@
     $("stageMine").style.display = (!remoteShareStream && shareStream) ? "flex" : "none";
     $("tileMyShare").classList.toggle("on", !!shareStream);
     $("tileMyCam").classList.toggle("on", !!camStream);
-    $("tileRemoteCam").classList.toggle("on", !!remoteCamStream);
-    $("filmstrip").classList.toggle("show", !!(shareStream || camStream || remoteCamStream));
+    $("filmstrip").classList.toggle("show", !!(shareStream || camStream || Object.keys(remotePeers).length));
     /* Zoom toolbar: only while a colleague's share is live (the viewer is
        the one who needs it — the sharer zooms his own screen in his app). */
     var zt = $("zoomToolbar");
@@ -192,12 +265,16 @@
     s = s.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!s) return "";
     var digits = s.replace(/^FS/, "");
-    if (/^\d{4,}$/.test(digits)) return "FS-" + digits;
-    return s.length > 3 && s.indexOf("-") === -1 ? s : s;
+    if (/^[A-Z0-9]{4,}$/.test(digits)) return "FS-" + digits;
+    return s;
   }
-  function genCode(){
-    var n = Math.floor(100000 + Math.random()*900000);
-    return "FS-" + n;
+    function genCode(){
+    /* FS-BATCH1: 8 chars, no ambiguous 0/O/1/I — 2.8 trillion combos
+       instead of 900k for 6 digits. Old 6-digit codes still work. */
+    var chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    var s = "";
+    for (var i = 0; i < 8; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+    return "FS-" + s;
   }
   $("createRoomBtn").addEventListener("click", function(){
     var prev = normalizeCode($("inCode").value);
@@ -223,6 +300,11 @@
       if (norm){
         $("inCode").value = norm;
         $("createRoomBtn").textContent = "+ إنشاء غرفة جديدة برمز خاص";
+      }
+      /* A "request entry" link (?room=…&request=1) opens the lobby in
+         request mode: the code addresses the room, the host still approves. */
+      if (qs.get("request") === "1"){
+        setTimeout(function(){ if (!requestMode) $("requestEntryBtn").click(); }, 0);
       }
     } catch(e){}
   })();
@@ -324,10 +406,13 @@
     if (el) el.classList.toggle("on", !!on);
     if ($("syncStatusText")) $("syncStatusText").textContent = text;
   }
-  function peerStateText(p){
-    if (p.sharing) return "يشارك شاشته الآن — متصل";
-    if (p.cam) return "الكاميرا شغالة — متصل";
-    return "متصل — يشاهد الشاشة";
+    function peerStateText(p){
+    var base = p.sharing ? 'يشارك شاشته الآن' : (p.cam ? 'الكاميرا شغالة' : 'يشاهد الشاشة');
+    var bits = [base];
+    if (p.isHost) bits.push('👑 المضيف');
+    bits.push(p.mic ? '🎤 المايك مفتوح' : '🔇 المايك مكتوم');
+    if (p.hand) bits.push('✋ رافع يده');
+    return bits.join(' · ') + ' — متصل';
   }
   function renderPeers(){
     var list = $("peersList");
@@ -339,6 +424,16 @@
     var ids = allIds.filter(function(id){
       /* The same person reached over both transports is listed once. */
       return peers[id].viaWs || !wsCids[id];
+    });
+    /* FS-BATCH1: host first, then raised hands (oldest first), then the
+       rest. (Sort must happen BEFORE the rows are built — sorting after
+       rendering changes nothing on screen.) */
+    ids.sort(function(a, b){
+      var pa = peers[a] || {}, pb = peers[b] || {};
+      if (!!pa.isHost !== !!pb.isHost) return pa.isHost ? -1 : 1;
+      if (!!pa.hand !== !!pb.hand) return pa.hand ? -1 : 1;
+      if (pa.hand && pb.hand) return (pa.handAt || 0) - (pb.handAt || 0);
+      return 0;
     });
     ids.forEach(function(id, idx){
       var p = peers[id];
@@ -352,22 +447,24 @@
       meta.appendChild(b); meta.appendChild(s);
       var dot = document.createElement("span"); dot.className = "sdot";
       row.appendChild(av); row.appendChild(meta); row.appendChild(dot);
+      if (isHost){
+        var acts = document.createElement("span"); acts.className = "row-actions";
+        var mb = document.createElement("button"); mb.className = "mini-btn"; mb.type = "button";
+        mb.textContent = p.mic ? "كتم" : "مكتوم ✓"; mb.dataset.act = "mute"; mb.dataset.id = id;
+        var kb = document.createElement("button"); kb.className = "mini-btn danger-mini"; kb.type = "button";
+        kb.textContent = "إخراج"; kb.dataset.act = "kick"; kb.dataset.id = id;
+        acts.appendChild(mb); acts.appendChild(kb); row.appendChild(acts);
+      }
       list.appendChild(row);
     });
     var total = 1 + ids.length;
-    $("partCount").textContent = String(total);
+    $("partCount").textContent = String(total) + '/' + MAX_PARTICIPANTS;
     var waiting = $("waitingRow");
     if (waiting) waiting.style.display = ids.length ? "none" : "flex";
     if (ids.length) setSyncStatus(true, "المزامنة: متصلة — " + total + " مشارك بنفس الغرفة " + roomCode);
     else if (wsJoined) setSyncStatus(true, "المزامنة: متصل بغرفة " + roomCode + " على خادم الشركة — بانتظار مشارك يدخل بنفس الرمز");
     var alone = $("aloneCard");
     if (alone) alone.classList.toggle("show", ids.length === 0);
-    if (remoteSrc.cam && peers[remoteSrc.cam]){
-      $("remoteCamName").textContent = peers[remoteSrc.cam].name || "زميلك";
-      var ra = $("remoteCamAvatar");
-      ra.textContent = (peers[remoteSrc.cam].name || "؟").trim().charAt(0) || "؟";
-      ra.className = "avatar " + peerColor(remoteSrc.cam);
-    }
     if (shareStream) updatePresenterChips();
     if (isCompanion) renderPopoutChips(ids);
     refreshShareWait();
@@ -396,7 +493,7 @@
   }
   function announcePresence(extra){
     if (isCompanion) return; /* companions are invisible: never announce presence */
-    var msg = { type: "presence", sharing: !!shareStream, cam: !!camStream };
+    var msg = { type: "presence", sharing: !!shareStream, cam: !!camStream, mic: micOn && !micMuted && !hostMuted, muted: micMuted || hostMuted, hand: handRaised, isHost: isHost };
     if (extra) for (var k in extra) msg[k] = extra[k];
     roomSend(msg);
   }
@@ -407,17 +504,22 @@
     if (!d || !d.from || d.from === clientId || d.code !== roomCode) return;
     if (d.type === "leave"){
       closePeerSigs(d.from);
-      if (remoteSrc.share === d.from) clearRemoteKind("share");
-      if (remoteSrc.cam === d.from) clearRemoteKind("cam");
+      var lk = peerKeyFor(d.from);
+      clearRemoteKind("share", lk); clearRemoteKind("share", d.from);
+      clearRemoteKind("cam", lk); clearRemoteKind("cam", d.from);
+      clearRemoteKind("mic", lk); clearRemoteKind("mic", d.from);
+      removeRemoteTile(lk); removeRemoteTile(d.from);
       if (peers[d.from]){
         var leaver = peers[d.from].name || "مشارك";
         delete peers[d.from]; renderPeers();
         addSystemMsg("غادر " + leaver + " الغرفة.");
+        playBell("leave");
+        showToast("غادر " + leaver + " الغرفة", "leave");
       }
       return;
     }
     if (d.type === "stream-stop"){
-      if (remoteSrc[d.kind] === d.from) clearRemoteKind(d.kind);
+      clearRemoteKind(d.kind, d.from);
       if (peers[d.from]){ peers[d.from].sharing = d.kind === "share" ? false : peers[d.from].sharing; peers[d.from].cam = d.kind === "cam" ? false : peers[d.from].cam; renderPeers(); }
       return;
     }
@@ -506,6 +608,30 @@
       }
       return;
     }
+    if (d.type === "mic-state"){
+      var mk = peerKeyFor(d.from);
+      if (peers[mk]){
+        peers[mk].mic = !!d.mic; peers[mk].muted = !!d.muted;
+        renderPeers();
+        updateRemoteTileMic(mk);
+      }
+      return;
+    }
+    if (d.type === "hand"){
+      var hk = peerKeyFor(d.from);
+      if (peers[hk]){
+        peers[hk].hand = !!d.raised;
+        peers[hk].handAt = d.raised ? (d.at || Date.now()) : 0;
+        renderPeers();
+        updateRemoteTileHand(hk);
+        if (d.raised) showToast("✋ " + (d.name || "مشارك") + " رفع يده");
+      }
+      return;
+    }
+    if (d.type === "reaction"){
+      floatReaction(d.from, d.emoji || "👍");
+      return;
+    }
     if (d.type === "ping"){
       var pingHost = pointerHost();
       var pingRect = videoRectIn(pingHost.box, pingHost.video);
@@ -521,7 +647,12 @@
       sharing: !!d.sharing, cam: !!d.cam, lastSeen: Date.now(),
       cid: d.cid || prevPeer.cid || "",
       sid: d.sid || prevPeer.sid || (d._viaWs ? d.from : ""),
-      viaWs: !!(d._viaWs || prevPeer.viaWs)
+      viaWs: !!(d._viaWs || prevPeer.viaWs),
+      mic: (d.mic !== undefined ? !!d.mic : !!prevPeer.mic),
+      muted: (d.muted !== undefined ? !!d.muted : !!prevPeer.muted),
+      hand: (d.hand !== undefined ? !!d.hand : !!prevPeer.hand),
+      handAt: d.hand ? (d.at || prevPeer.handAt || Date.now()) : 0,
+      isHost: (d.isHost !== undefined ? !!d.isHost : !!prevPeer.isHost)
     };
     /* Cross-link the same person's entry from the other transport, so media
        always targets their company-server id. */
@@ -538,7 +669,11 @@
        the tracks. This covers a sharer who starts sharing AFTER the
        companion joined (re-asks are throttled inside wantAllFrom). */
     if (isCompanion && (d.sharing || d.cam)){
-      if ((d.sharing && !remoteShareStream) || (d.cam && !remoteCamStream)) wantAllFrom(d.from);
+      /* FS-BATCH1: remoteCamStream no longer exists (one tile per peer
+         now). Check THIS peer's tile instead — the old check was always
+         true and re-asked for the camera every few seconds. */
+      var wt = remotePeers[d.from];
+      if ((d.sharing && !remoteShareStream) || (d.cam && !(wt && wt.camStream))) wantAllFrom(d.from);
     }
     if (d.type === "hello") announcePresence();
     if (isNew){
@@ -549,7 +684,11 @@
         if (camStream) startOutgoing(d.from, camStream, "cam");
         if (micStream && micOn) startOutgoing(d.from, micStream, "mic");
       }
-      if (d.type !== "heartbeat") addSystemMsg("انضم " + (d.name || "مشارك") + " إلى الغرفة " + roomCode + ".");
+      if (d.type !== "heartbeat"){
+        addSystemMsg("انضم " + (d.name || "مشارك") + " إلى الغرفة " + roomCode + ".");
+        playJoinBell(d.name || "مشارك");
+        showToast("انضم " + (d.name || "مشارك") + " إلى الغرفة");
+      }
     }
   }
   function prunePeers(){
@@ -613,6 +752,33 @@
      and on the future meeting.thefutureshield.com domain without edits. */
   var SIGNAL_WS_URL = (window.location.protocol === "https:" ? "wss://" : "ws://") + window.location.host + "/ws";
   var ICE_CFG = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+  /* FS-BATCH1: TURN, for real. The client fetches /api/config and uses
+     its iceServers for every NEW peer connection. Before joining, the
+     public call returns STUN only; after joining, the configToken issued
+     in the 'joined' reply unlocks the TURN credentials (server-side).
+     Offers that arrive before the config lands are queued, never dropped. */
+  function applyIceConfig(cfg){
+    if (cfg && cfg.iceServers && cfg.iceServers.length) ICE_CFG = { iceServers: cfg.iceServers };
+    iceReady = true;
+    var q = pendingOffers; pendingOffers = [];
+    q.forEach(function(d){ handleSignal(d); });
+  }
+  function loadIceConfig(){
+    if (typeof fetch !== 'function'){ iceReady = true; return Promise.resolve(); }
+    var url = '/api/config' + (configToken ? ('?token=' + encodeURIComponent(configToken) + '&room=' + encodeURIComponent(roomCode)) : '');
+    return fetch(url).then(function(r){ return r.json(); }).then(applyIceConfig).catch(function(){ iceReady = true; });
+  }
+  function pushMyStreamsToAll(){
+    Object.keys(peers).forEach(function(k){
+      var p = peers[k];
+      if (p && p.viaWs && p.sid === k){
+        if (shareStream) startOutgoing(k, shareStream, "share");
+        if (camStream) startOutgoing(k, camStream, "cam");
+        if (micStream && micOn) startOutgoing(k, micStream, "mic");
+      }
+    });
+  }
+  loadIceConfig();
   var wsConn = null, wsServerId = "", wsJoined = false, wsReconnectT = null, wsBackoff = 1000;
   function wsSend(obj){
     if (wsConn && wsConn.readyState === 1){
@@ -661,23 +827,36 @@
       out = { type: "renegotiate-request", wantKind: msg.kind };
       var tp = peers[msg.to];
       if (tp && tp.sid) out.to = tp.sid;
+    } else if (msg.type === "mic-state"){
+      out = { type: "mic-state", cid: clientId, mic: !!msg.mic, muted: !!msg.muted };
+    } else if (msg.type === "hand"){
+      out = { type: "hand", cid: clientId, raised: !!msg.raised, at: msg.at || Date.now() };
+    } else if (msg.type === "reaction"){
+      out = { type: "reaction", cid: clientId, emoji: msg.emoji };
     } else {
       return;
     }
     wsSend(out);
   }
-  function upsertServerPeer(sid, name, silent){
+    function upsertServerPeer(sid, name, silent, extra){
     if (!sid) return;
     var isNew = !peers[sid];
     var prev = peers[sid] || {};
+    var ex = extra || {};
     peers[sid] = {
       name: name || prev.name || "مشارك",
       sharing: !!prev.sharing, cam: !!prev.cam, lastSeen: Date.now(),
-      cid: prev.cid || "", sid: sid, viaWs: true
+      cid: prev.cid || "", sid: sid, viaWs: true,
+      isHost: (ex.isHost !== undefined ? !!ex.isHost : !!prev.isHost),
+      mic: (ex.mic !== undefined ? !!ex.mic : !!prev.mic),
+      hand: (ex.hand !== undefined ? !!ex.hand : !!prev.hand),
+      handAt: prev.handAt || 0
     };
     renderPeers();
     if (isNew && !silent){
       addSystemMsg("انضم " + (name || "مشارك") + " إلى الغرفة " + roomCode + ".");
+      playJoinBell(name || "مشارك");
+      showToast("انضم " + (name || "مشارك") + " إلى الغرفة");
       if (shareStream) startOutgoing(sid, shareStream, "share");
       if (camStream) startOutgoing(sid, camStream, "cam");
       if (micStream && micOn) startOutgoing(sid, micStream, "mic");
@@ -691,39 +870,128 @@
     if (!d || !d.type) return;
     if (d.type === "joined"){
       wsServerId = d.id; wsJoined = true;
+      isHost = !!d.isHost; hostId = d.hostId || ""; configToken = d.configToken || "";
+      refreshHostUI();
       setSyncStatus(true, "المزامنة بين الأجهزة: متصل بخادم اجتماعات الشركة — نفس الرمز = نفس الغرفة " + roomCode + " على أي جهاز");
       addSystemMsg("اتصلت بغرفة " + roomCode + " على خادم اجتماعات الشركة الخاص. كل من يدخل بنفس الرمز — موبايل أو كمبيوتر — يدخل هاي الغرفة نفسها ويظهر هنا.");
-      (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true); });
+      (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true, p); });
       renderPeers();
       announcePresence();
-      Object.keys(peers).forEach(function(k){
-        var p = peers[k];
-        if (p && p.viaWs && p.sid === k){
-          if (shareStream) startOutgoing(k, shareStream, "share");
-          if (camStream) startOutgoing(k, camStream, "cam");
-          if (micStream && micOn) startOutgoing(k, micStream, "mic");
-        }
-      });
+      /* FS-BATCH1: push my streams only after the TURN config lands, so
+         the peer connections are built with the real ICE servers. */
+      loadIceConfig().then(function(){ pushMyStreamsToAll(); });
       /* Companion: ask every real peer for their tracks (it has none to push). */
       if (isCompanion) Object.keys(peers).forEach(function(k){ wantAllFrom(k); });
       return;
     }
     if (d.type === "peer-joined"){
       var pj = d.peer || {};
-      upsertServerPeer(pj.id, pj.name, false);
+      upsertServerPeer(pj.id, pj.name, false, pj);
       announcePresence();
       if (isCompanion && pj.id) wantAllFrom(pj.id);
       return;
     }
     if (d.type === "peer-left"){
+      var hadPeer = !!(peers[d.id] || Object.keys(peers).some(function(k){ return peers[k].sid === d.id; }));
       var leftName = (peers[d.id] && peers[d.id].name) || d.name || "مشارك";
       closePeerSigs(d.id);
-      if (remoteSrc.share === d.id) clearRemoteKind("share");
-      if (remoteSrc.cam === d.id) clearRemoteKind("cam");
-      if (remoteSrc.mic === d.id) clearRemoteKind("mic");
+      clearRemoteKind("share", d.id);
+      clearRemoteKind("cam", d.id);
+      clearRemoteKind("mic", d.id);
+      removeRemoteTile(d.id);
       Object.keys(peers).forEach(function(k){ if (k === d.id || peers[k].sid === d.id) delete peers[k]; });
       renderPeers();
-      addSystemMsg("غادر " + leftName + " الغرفة.");
+      if (hadPeer){
+        addSystemMsg("غادر " + leftName + " الغرفة.");
+        playBell("leave");
+        showToast("غادر " + leftName + " الغرفة", "leave");
+      }
+      return;
+    }
+    /* FS-BATCH1: host / waiting-room / host-command messages from the server. */
+    if (d.type === "host"){
+      isHost = true; refreshHostUI();
+      showToast("👑 صرت مضيف الغرفة — غادر المضيف السابق", "waiting");
+      say("<strong>صرت مضيف الغرفة.</strong> تقدر تقبل الداخلين من غرفة الانتظار، وتكتم الكل أو تخرج مشاركًا من لوحة المضيف.");
+      return;
+    }
+    if (d.type === "host-changed"){
+      hostId = d.hostId || "";
+      Object.keys(peers).forEach(function(k){ peers[k].isHost = (k === d.hostId) || (peers[k].sid === d.hostId); });
+      refreshHostUI(); renderPeers();
+      return;
+    }
+    if (d.type === "waiting" || d.type === "room-full"){
+      showWaitingView(d.message || "بانتظار موافقة المضيف…", d.type === "room-full");
+      return;
+    }
+    if (d.type === "admitted"){
+      handleAdmitted(d);
+      return;
+    }
+    if (d.type === "declined"){
+      hideWaitingView();
+      stopMeshRoom();
+      showLobbyNotice(d.message || "رفض المضيف دخولك إلى الغرفة.");
+      say("رفض المضيف دخولك إلى الغرفة.");
+      return;
+    }
+    if (d.type === "waiting-request"){
+      var wp = d.peer || {};
+      waitingList[wp.id] = { name: wp.name || "مشارك", email: wp.email || "", full: !!d.full };
+      renderWaitingList();
+      playBell("waiting");
+      showToast("🔔 " + (wp.name || "مشارك") + " يطلب الدخول إلى الغرفة", "waiting");
+      return;
+    }
+    if (d.type === "waiting-left"){
+      removeWaitingItem(d.id);
+      return;
+    }
+    if (d.type === "admit-failed"){
+      showToast(d.message || "الغرفة ممتلئة — لا يوجد مكان فارغ بعد.", "waiting");
+      return;
+    }
+    if (d.type === "host-mute"){
+      applyHostMute(!!d.muted);
+      return;
+    }
+    if (d.type === "host-muted-all"){
+      showToast("المضيف كتم الكل 🔇", "waiting");
+      return;
+    }
+    if (d.type === "kicked"){
+      leaveRoom();
+      showLobbyNotice(d.message || "أخرجك المضيف من الغرفة.");
+      return;
+    }
+    if (d.type === "meeting-ended"){
+      leaveRoom();
+      showLobbyNotice(d.message || "أنهى المضيف الاجتماع للجميع.");
+      return;
+    }
+    if (d.type === "error"){
+      if (!$("waitingView").classList.contains("hidden")){
+        $("waitingText").textContent = d.message || "صار خطأ أثناء الدخول.";
+      } else if (pendingJoinRequest){
+        pendingJoinRequest = false;
+        stopMeshRoom();
+        showLobbyNotice(d.message || "صار خطأ أثناء الدخول.");
+      } else {
+        showLobbyNotice(d.message || "صار خطأ.");
+      }
+      return;
+    }
+    if (d.type === "mic-state"){
+      handleRoomData({ type: "mic-state", from: d.cid || d.from, mic: !!d.mic, muted: !!d.muted, code: roomCode, name: d.fromName || d.name || "مشارك" });
+      return;
+    }
+    if (d.type === "hand"){
+      handleRoomData({ type: "hand", from: d.cid || d.from, raised: !!d.raised, at: d.at, code: roomCode, name: d.fromName || d.name || "مشارك" });
+      return;
+    }
+    if (d.type === "reaction"){
+      handleRoomData({ type: "reaction", from: d.cid || d.from, emoji: d.emoji, code: roomCode, name: d.fromName || d.name || "مشارك" });
       return;
     }
     if (d.type === "offer" || d.type === "answer" || d.type === "ice-candidate"){
@@ -793,7 +1061,12 @@
     ws.onopen = function(){
       if (!meshActive) return;
       wsBackoff = 1000;
-      wsSend({ type: "join", room: roomCode, name: user.name, email: user.email, role: isCompanion ? "companion" : "member" });
+      if (pendingJoinRequest){
+        pendingJoinRequest = false;
+        wsSend({ type: "join-request", room: roomCode, name: user.name, email: user.email });
+      } else {
+        wsSend({ type: "join", room: roomCode, name: user.name, email: user.email, role: isCompanion ? "companion" : "member" });
+      }
     };
     ws.onmessage = function(ev){
       if (!meshActive) return;
@@ -863,6 +1136,7 @@
      itself once, and a peer can force a fresh push with a "want" message. */
   function startOutgoing(peerId, stream, kind, force){
     if (!stream || !peerId || peerId === clientId) return;
+    if (!iceReady){ setTimeout(function(){ if (peers[peerId] && localStreamFor(kind)) startOutgoing(peerId, localStreamFor(kind), kind, force); }, 600); return; }
     var key = sigKey(peerId, kind, "out");
     var existing = sigConns[key];
     if (!force && existing && outStreams[key] === stream.id &&
@@ -911,6 +1185,7 @@
     var inKey = sigKey(d.from, d.kind, "in");
     var outKey = sigKey(d.from, d.kind, "out");
     if (d.sig === "offer"){
+      if (!iceReady){ pendingOffers.push(d); return; }
       closeSig(inKey);
       var pc = newPeerConn(inKey);
       pc.onicecandidate = function(ev){
@@ -951,64 +1226,167 @@
       addIce(d.flow === "answer" ? outKey : inKey, d.candidate);
     }
   }
+    /* FS-BATCH1: one tile per colleague. attachRemoteStream used to keep a
+     SINGLE remoteCamStream / remoteAudio — the last colleague replaced
+     the previous one. Now every peer gets their own tile (video + audio
+     + name + mic state) in #remoteTiles, and the stage keeps only the
+     FIRST active screen share (others are listed, not lost). */
+  /* FS-BATCH1: peers are keyed by their company-server id on the WS
+     transport but by their clientId on the BroadcastChannel transport,
+     and a relayed message names the sender by clientId. peerKeyFor
+     resolves either id to the map key; tileFor resolves either to the
+     video tile. Without this, mic/hand/reaction updates for WS peers
+     silently miss (peers[cid] is undefined when the key is the sid). */
+  function peerKeyFor(from){
+    if (!from) return "";
+    if (peers[from]) return from;
+    var k;
+    for (k in peers){ if (peers[k].cid === from || peers[k].sid === from) return k; }
+    return from;
+  }
+  function tileFor(from){
+    if (remotePeers[from]) return remotePeers[from];
+    var key = peerKeyFor(from);
+    return remotePeers[key] || null;
+  }
+  function remotePeerName(sid){
+    if (peers[sid] && peers[sid].name) return peers[sid].name;
+    var k;
+    for (k in peers){ if (peers[k].sid === sid && peers[k].name) return peers[k].name; }
+    return 'زميلك';
+  }
+  function ensureRemoteTile(sid, who){
+    var t = remotePeers[sid];
+    if (t) { if (who && t.name !== who){ t.name = who; t.nameEl.textContent = who; } return t; }
+    var box = $('remoteTiles');
+    var el = document.createElement('div');
+    el.className = 'tile remote audio-only';
+    el.dataset.sid = sid;
+    var v = document.createElement('video');
+    v.autoplay = true; v.playsInline = true;
+    var av = document.createElement('div');
+    av.className = 'avatar-big';
+    av.textContent = (who || '؟').trim().charAt(0) || '؟';
+    var a = document.createElement('audio');
+    a.autoplay = true; a.playsInline = true;
+    var nm = document.createElement('div');
+    nm.className = 'tname';
+    var micIc = document.createElement('span'); micIc.className = 'mic-ic'; micIc.textContent = '🔇';
+    var nmTx = document.createElement('span'); nmTx.textContent = who || 'مشارك';
+    nm.appendChild(micIc); nm.appendChild(nmTx);
+    el.appendChild(v); el.appendChild(av); el.appendChild(a); el.appendChild(nm);
+    if (box) box.appendChild(el);
+    t = { name: who || 'مشارك', camStream: null, micStream: null, el: el, videoEl: v, audioEl: a, nameEl: nmTx, micEl: micIc, avatarEl: av };
+    remotePeers[sid] = t;
+    updateMediaState();
+    return t;
+  }
+  function updateRemoteTileMic(sid){
+    var t = remotePeers[sid]; if (!t) return;
+    var p = peers[sid] || {};
+    var open = !!p.mic;
+    t.micEl.textContent = open ? '🎤' : '🔇';
+  }
+  function updateRemoteTileHand(sid){
+    var t = remotePeers[sid]; if (!t) return;
+    var old = t.el.querySelector('.hand-badge');
+    if (old) old.remove();
+    var p = peers[sid] || {};
+    if (p.hand){
+      var b = document.createElement('span');
+      b.className = 'hand-badge'; b.textContent = '✋ رافع يده';
+      t.el.appendChild(b);
+    }
+  }
+  function removeRemoteTile(sid){
+    var t = remotePeers[sid]; if (!t) return;
+    if (peerAnalysers[sid]){ delete peerAnalysers[sid]; }
+    if (t.videoEl) t.videoEl.srcObject = null;
+    if (t.audioEl) t.audioEl.srcObject = null;
+    if (t.el && t.el.parentNode) t.el.parentNode.removeChild(t.el);
+    delete remotePeers[sid];
+    updateMediaState();
+  }
+  function setStageShare(fromId, stream, who){
+    remoteShareStream = stream; remoteSrc.share = fromId;
+    var rv = $('remoteVideo');
+    rv.srcObject = stream; rv.style.display = 'block';
+    var rp = rv.play(); if (rp && rp.catch) rp.catch(function(){});
+    var sn = $('stageShareName');
+    sn.textContent = who + ' — يشارك الشاشة';
+    sn.classList.add('show');
+    showTag(who + ' — مشاركة الشاشة');
+    say('<strong>' + esc(who) + '</strong> يشارك شاشته — وصل بث شاشته، جاري إظهار الصورة كاملة على المسرح…');
+  }
+  function floatReaction(fromId, emoji){
+    var t = tileFor(fromId);
+    var hostEl = t ? t.el : $('tileMyCam');
+    if (!hostEl) return;
+    var f = document.createElement('span');
+    f.className = 'react-float'; f.textContent = emoji || '👍';
+    hostEl.appendChild(f);
+    setTimeout(function(){ f.remove(); }, 2100);
+  }
   function attachRemoteStream(fromId, kind, stream, fromName){
-    var who = fromName || (peers[fromId] && peers[fromId].name) || "زميلك";
-    if (kind === "mic"){
-      var au = $("remoteAudio");
-      if (!au){ au = document.createElement("audio"); au.id = "remoteAudio"; au.autoplay = true; document.body.appendChild(au); }
-      au.srcObject = stream;
-      var ap = au.play(); if (ap && ap.catch) ap.catch(function(){});
-      remoteSrc.mic = fromId;
-      say("<strong>" + esc(who) + "</strong> شغّل مايكه — صوته واصلك بنفس الغرفة.");
+    var who = fromName || remotePeerName(fromId);
+    if (kind === 'share'){
+      shareSources[fromId] = stream;
+      if (!remoteShareStream || remoteSrc.share === fromId) setStageShare(fromId, stream, who);
+      updateMediaState();
+      refreshShareWait();
       return;
     }
-    if (kind === "cam"){
-      remoteCamStream = stream; remoteSrc.cam = fromId;
-      var cv = $("remoteCamVideo");
-      cv.srcObject = stream;
-      var cp = cv.play(); if (cp && cp.catch) cp.catch(function(){});
-      $("remoteCamName").textContent = who;
-      var ra2 = $("remoteCamAvatar");
-      ra2.textContent = (who || "؟").trim().charAt(0) || "؟";
-      ra2.className = "avatar " + peerColor(fromId);
-      say("<strong>" + esc(who) + "</strong> شغّل كامرته — صورته ظاهرة عندك هسه ببلاطة وحدها مكتوب عليها اسمه.");
+    var tile = ensureRemoteTile(fromId, who);
+    if (kind === 'cam'){
+      tile.camStream = stream;
+      tile.videoEl.srcObject = stream;
+      var cp = tile.videoEl.play(); if (cp && cp.catch) cp.catch(function(){});
+      tile.el.classList.remove('audio-only');
+      if (!remoteSrc.cam) remoteSrc.cam = fromId;
+      say('<strong>' + esc(who) + '</strong> شغّل كامرته — صورته ظاهرة عندك هسه ببلاطة وحدها مكتوب عليها اسمه.');
+    } else if (kind === 'mic'){
+      tile.micStream = stream;
+      tile.audioEl.srcObject = stream;
+      var ap = tile.audioEl.play(); if (ap && ap.catch) ap.catch(function(){});
+      if (!remoteSrc.mic) remoteSrc.mic = fromId;
+      startPeerLevel(fromId, stream);
+      say('<strong>' + esc(who) + '</strong> شغّل مايكه — صوته واصلك بنفس الغرفة.');
+    }
+    updateMediaState();
+  }
+    function clearRemoteKind(kind, fromId){
+    if (kind === 'share'){
+      delete shareSources[fromId];
+      if (remoteSrc.share === fromId){
+        var next = Object.keys(shareSources)[0];
+        if (next){ setStageShare(next, shareSources[next], remotePeerName(next)); }
+        else {
+          remoteShareStream = null; remoteSrc.share = '';
+          var rv = $('remoteVideo'); if (rv){ rv.srcObject = null; rv.style.display = 'none'; }
+          var sn = $('stageShareName'); if (sn) sn.classList.remove('show');
+        }
+      }
     } else {
-      remoteShareStream = stream; remoteSrc.share = fromId;
-      var rv = $("remoteVideo");
-      rv.srcObject = stream; rv.style.display = "block";
-      var rp = rv.play(); if (rp && rp.catch) rp.catch(function(){});
-      var sn = $("stageShareName");
-      sn.textContent = who + " — يشارك الشاشة";
-      sn.classList.add("show");
-      showTag(who + " — مشاركة الشاشة");
-      say("<strong>" + esc(who) + "</strong> يشارك شاشته — وصل بث شاشته، جاري إظهار الصورة كاملة على المسرح…");
+      var tile = fromId ? remotePeers[fromId] : null;
+      if (tile){
+        if (kind === 'cam'){ tile.camStream = null; tile.videoEl.srcObject = null; tile.el.classList.add('audio-only'); }
+        if (kind === 'mic'){ tile.micStream = null; if (tile.audioEl) tile.audioEl.srcObject = null; if (peerAnalysers[fromId]) delete peerAnalysers[fromId]; }
+        if (!tile.camStream && !tile.micStream) removeRemoteTile(fromId);
+      } else if (kind === 'mic'){ remoteSrc.mic = ''; }
+      if (kind === 'cam' && remoteSrc.cam === fromId) remoteSrc.cam = '';
     }
     updateMediaState();
     refreshShareWait();
   }
-  function clearRemoteKind(kind){
-    if (kind === "cam"){
-      remoteCamStream = null; remoteSrc.cam = "";
-      var cv = $("remoteCamVideo"); if (cv) cv.srcObject = null;
-    } else if (kind === "share"){
-      remoteShareStream = null; remoteSrc.share = "";
-      var rv = $("remoteVideo"); if (rv){ rv.srcObject = null; rv.style.display = "none"; }
-      var sn = $("stageShareName"); if (sn) sn.classList.remove("show");
-    } else if (kind === "mic"){
-      remoteSrc.mic = "";
-      var au = $("remoteAudio"); if (au) au.srcObject = null;
-    }
-    updateMediaState();
-    refreshShareWait();
-  }
-  function clearRemoteMedia(){
+    function clearRemoteMedia(){
+    Object.keys(remotePeers).forEach(function(id){ removeRemoteTile(id); });
+    shareSources = {};
     remoteShareStream = null; remoteCamStream = null;
-    remoteSrc = { share: "", cam: "", mic: remoteSrc.mic || "" };
-    var rv = $("remoteVideo"); if (rv){ rv.srcObject = null; rv.style.display = "none"; }
-    var cv = $("remoteCamVideo"); if (cv) cv.srcObject = null;
-    var sn2 = $("stageShareName"); if (sn2) sn2.classList.remove("show");
-    var sw = $("shareWait"); if (sw) sw.classList.remove("show");
-    shareWaitSince = 0; shareWaitPeer = "";
+    remoteSrc = { share: '', cam: '', mic: '' };
+    var rv = $('remoteVideo'); if (rv){ rv.srcObject = null; rv.style.display = 'none'; }
+    var sn2 = $('stageShareName'); if (sn2) sn2.classList.remove('show');
+    var sw = $('shareWait'); if (sw) sw.classList.remove('show');
+    shareWaitSince = 0; shareWaitPeer = '';
   }
   /* The waiting state for a colleague's screen: shown by name while a share
      is announced (or its signal arrived) but no actual frames have rendered
@@ -1063,7 +1441,7 @@
 
   /* ---------- join flow ---------- */
   function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
-  function enterRoom(name, email, code){
+  function enterRoom(name, email, code, opts){
     user.name = name; user.email = email; roomCode = normalizeCode(code) || String(code || "").toUpperCase();
     /* Remember who I am, so the companion pop-out can rejoin the same room
        without asking for name/email again. */
@@ -1100,7 +1478,20 @@
     t0 = Date.now();
     if (timerInt) clearInterval(timerInt);
     timerInt = setInterval(tickTimer, 1000); tickTimer();
-    setupRoomSync();
+    if (opts && opts.skipSync){
+      /* Admitted from the waiting room: the socket is already live, so do
+         not tear it down — just announce ourselves on it. */
+      announcePresence();
+    } else {
+      setupRoomSync();
+    }
+    refreshHostUI();
+    if (!isCompanion){
+      /* FS-BATCH1: mute on entry — the mic starts MUTED (permission is
+         asked on the join gesture). If refused, the mic simply stays off
+         with a status hint, never a blocking dialog on entry. */
+      setTimeout(function(){ if (!micStream && !micOn) startMic(true, true); }, 300);
+    }
     say("<strong>أهلًا بيك، " + esc(name) + ".</strong> أنت داخل الغرفة <strong>" + esc(roomCode) + "</strong> وجاري ربطك بيها عبر الأجهزة — شارة «المزامنة» فوق تتحول لمتصلة أول ما يكتمل الربط. أي واحد يفتح نفس الرابط من موبايله أو كمبيوتره ويدخل بنفس الرمز <strong>" + esc(roomCode) + "</strong> يدخل هاي الغرفة نفسها، يظهر اسمه بقائمة المشاركين فورًا، وتشوفون شاشات بعض وتسمعون بعض. اضغط «شارك شاشتك» أو «الكاميرا» أو «المايك» وكلها توصل للبقية بنفس اللحظة.");
     addSystemMsg("انضم " + name + " إلى الغرفة " + roomCode + ".");
   }
@@ -1117,9 +1508,27 @@
     var code = $("inCode").value.trim();
     var okName = fieldValid($("fName"), name.length >= 2);
     var okEmail = fieldValid($("fEmail"), /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+    if (requestMode){
+      /* No-code path (Hasan's rule): the code only addresses the room —
+         entry still needs the host's approval. */
+      var addr = normalizeCode(code);
+      var okAddr = fieldValid($("fCode"), addr.length >= 4);
+      if (okName && okEmail && okAddr) requestEntry(name, email, addr);
+      return;
+    }
     var okCode = fieldValid($("fCode"), normalizeCode(code).length >= 4);
     if (okName && okEmail && okCode) enterRoom(name, email, normalizeCode(code));
   });
+  /* Lobby toggle: direct join (I have the code) <-> request entry (no code). */
+  $("requestEntryBtn").addEventListener("click", function(){
+    requestMode = !requestMode;
+    $("fCode").style.display = requestMode ? "none" : "";
+    $("requestHint").classList.toggle("hidden", !requestMode);
+    $("joinSubmitBtn").textContent = requestMode ? "اطلب الدخول" : "ادخل الاجتماع";
+    $("requestEntryBtn").textContent = requestMode ? "رجوع — عندي الرمز، ادخل مباشرة" : "ما عندك رمز؟ اطلب الدخول من المضيف";
+    if (requestMode) $("inName").focus();
+  });
+  $("waitingCancelBtn").addEventListener("click", cancelWaiting);
   /* FS-POPOUT-2026-12-02: companion auto-join. With a stored identity the
      pop-out joins straight into the room (no lobby); without one, the lobby
      stays visible with the room code prefilled from the link, and the user
@@ -1157,6 +1566,101 @@
       setTimeout(function(){ $("inLink").style.borderColor = ""; }, 1600);
     }
   });
+
+  /* ---------- FS-BATCH1: host UI + waiting room helpers ----------
+     Host authority lives in ONE place on the client too (refreshHostUI /
+     sendHostCmd); the server re-checks every command (server.js
+     handleHostCmd), so a tampered client cannot mute/kick anyone. */
+  function refreshHostUI(){
+    var hp = $("hostPanel");
+    if (hp) hp.classList.toggle("hidden", !isHost);
+    var mb = $("meHostBadge");
+    if (mb) mb.classList.toggle("hidden", !isHost);
+    var hs = $("hostState");
+    if (hs) hs.textContent = isHost ? "👑 المضيف — متصل من هذا الجهاز" : "متصل من هذا الجهاز";
+  }
+  function sendHostCmd(cmd, to){
+    if (!isHost){ say("هذه الصلاحية للمضيف فقط."); return; }
+    wsSend({ type: "host-cmd", cmd: cmd, to: to || undefined });
+  }
+  function renderWaitingList(){
+    var list = $("waitingList"); if (!list) return;
+    var ids = Object.keys(waitingList);
+    var wc = $("waitingCount"); if (wc) wc.textContent = String(ids.length);
+    list.innerHTML = "";
+    if (!ids.length){
+      var p = document.createElement("p"); p.className = "hint";
+      p.textContent = "لا يوجد أحد بانتظار الدخول حاليًا.";
+      list.appendChild(p);
+      return;
+    }
+    ids.forEach(function(id){
+      var w = waitingList[id];
+      var row = document.createElement("div"); row.className = "waiting-item";
+      var av = document.createElement("div"); av.className = "avatar gray";
+      av.textContent = (w.name || "؟").trim().charAt(0) || "؟";
+      var meta = document.createElement("div"); meta.className = "meta";
+      var b = document.createElement("b"); b.textContent = w.name || "مشارك";
+      var sp = document.createElement("span"); sp.textContent = (w.email || "") + (w.full ? " · الغرفة ممتلئة — يُقبل عند فراغ مكان" : " · يطلب الدخول بدون رمز");
+      meta.appendChild(b); meta.appendChild(sp);
+      var ok = document.createElement("button"); ok.className = "mini-btn"; ok.type = "button";
+      ok.textContent = "قبول"; ok.dataset.wact = "admit"; ok.dataset.wid = id;
+      var no = document.createElement("button"); no.className = "mini-btn danger-mini"; no.type = "button";
+      no.textContent = "رفض"; no.dataset.wact = "decline"; no.dataset.wid = id;
+      row.appendChild(av); row.appendChild(meta); row.appendChild(ok); row.appendChild(no);
+      list.appendChild(row);
+    });
+  }
+  function addWaitingItem(peer, full){
+    waitingList[peer.id] = { name: peer.name || "مشارك", email: peer.email || "", full: !!full };
+    renderWaitingList();
+  }
+  function removeWaitingItem(id){
+    if (waitingList[id]){ delete waitingList[id]; renderWaitingList(); }
+  }
+  function showWaitingView(msg, isFull){
+    var wv = $("waitingView"); if (!wv) return;
+    $("waitingTitle").textContent = isFull ? "الغرفة ممتلئة…" : "بانتظار موافقة المضيف…";
+    $("waitingText").textContent = msg || "أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.";
+    wv.classList.remove("hidden");
+    $("roomView").classList.add("show", "waiting-only");
+    $("lobbyView").classList.add("hidden");
+  }
+  function hideWaitingView(){
+    var wv = $("waitingView"); if (wv) wv.classList.add("hidden");
+    $("roomView").classList.remove("waiting-only");
+  }
+  function cancelWaiting(){
+    hideWaitingView();
+    stopMeshRoom();
+    $("roomView").classList.remove("show");
+    $("lobbyView").classList.remove("hidden");
+    roomCode = "";
+    window.scrollTo(0, 0);
+  }
+  function handleAdmitted(d){
+    wsServerId = d.id; wsJoined = true;
+    isHost = false; hostId = d.hostId || ""; configToken = d.configToken || "";
+    (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true, p); });
+    hideWaitingView();
+    playBell("join");
+    showToast("وافق المضيف على دخولك — أهلًا بيك في الغرفة");
+    enterRoom(user.name, user.email, roomCode, { skipSync: true });
+    loadIceConfig().then(function(){ pushMyStreamsToAll(); });
+  }
+  /* Request entry (no-code path): connect the signalling socket ONLY —
+     no BroadcastChannel presence, no media — until the host admits us. */
+  function requestEntry(name, email, code){
+    user.name = name; user.email = email;
+    roomCode = normalizeCode(code) || "";
+    try { localStorage.setItem("tfs-identity", JSON.stringify({ name: name, email: email, room: roomCode })); } catch (e) {}
+    pendingJoinRequest = true;
+    meshActive = true;
+    wsBackoff = 1000;
+    setSyncStatus(false, "جاري إرسال طلب الدخول إلى المضيف…");
+    connectWs();
+    showWaitingView("أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.", false);
+  }
 
   /* ---------- lobby camera test ---------- */
   $("testCamBtn").addEventListener("click", function(){
@@ -1206,6 +1710,11 @@
       window.history.replaceState(null, "", rest3 ? "?" + rest3 : window.location.pathname);
     } catch(e){}
     roomCode = "";
+    isHost = false; hostId = ""; handRaised = false; micMuted = false; hostMuted = false;
+    waitingList = {};
+    var _toasts = $("toasts"); if (_toasts) _toasts.innerHTML = "";
+    hideWaitingView();
+    refreshHostUI();
     $("roomView").classList.remove("show");
     $("lobbyView").classList.remove("hidden");
     window.scrollTo(0, 0);
@@ -1593,32 +2102,144 @@
   $("emptyCamBtn").addEventListener("click", function(){ camStream ? stopCamera() : startCamera(); });
 
   /* ---------- mic ---------- */
-  function stopMic(){
+    function stopMic(){
     stopBroadcastStream("mic");
     if (micStream){ micStream.getTracks().forEach(function(t){ t.stop(); }); micStream = null; }
-    micOn = false; $("micBtnLabel").textContent = "المايك"; $("micBtn").classList.remove("active"); $("micBtn").classList.add("off");
+    micOn = false; micMuted = false; hostMuted = false;
+    stopLocalLevel();
+    updateMicButton();
+    sendMicState();
     say("المايك مطفي.");
   }
-  function startMic(){
+  function applyMicTrackState(){
+    if (micStream) micStream.getAudioTracks().forEach(function(t){ t.enabled = !(micMuted || hostMuted); });
+  }
+  function updateMicButton(){
+    var on = micOn, muted = micMuted || hostMuted;
+    $("micBtnLabel").textContent = !on ? "المايك" : (muted ? "فك الكتم 🔇" : "كتم المايك");
+    $("micBtn").classList.toggle("active", on && !muted);
+    $("micBtn").classList.toggle("off", !on || muted);
+  }
+  function sendMicState(){
+    if (!roomCode) return;
+    roomSend({ type: "mic-state", mic: micOn && !micMuted && !hostMuted, muted: micMuted || hostMuted });
+    announcePresence();
+  }
+  function toggleMicMute(){
+    if (!micStream){ startMic(false, false); return; }
+    if (hostMuted){ say("المضيف كتم مايكك — اضغط «فك الكتم» وسنخبر المضيف أنك فككت الكتم."); hostMuted = false; }
+    micMuted = !micMuted;
+    applyMicTrackState();
+    updateMicButton();
+    sendMicState();
+    say(micMuted ? "مايكك مكتوم — الفريق ما يسمعك. اضغط «فك الكتم» حتى يسمعوك." : "المايك مفتوح — صوتك يوصل للفريق.");
+  }
+  function applyHostMute(muted){
+    hostMuted = !!muted;
+    if (hostMuted) micMuted = true;
+    applyMicTrackState();
+    updateMicButton();
+    sendMicState();
+    if (hostMuted){ showToast("المضيف كتم مايكك 🔇", "waiting"); say("<strong>المضيف كتم مايكك.</strong> اضغط «فك الكتم» إذا أردت التكلم."); }
+  }
+  /* Mic level: AnalyserNode on my own mic. The bar shows I am live; if I
+     speak while muted, the "you are muted" warning appears. */
+  function startLocalLevel(){
+    stopLocalLevel();
+    if (!micStream || !window.AudioContext) return;
+    try {
+      var c = ac(); if (!c) return;
+      var src = c.createMediaStreamSource(micStream);
+      localAnalyser = c.createAnalyser();
+      localAnalyser.fftSize = 512;
+      src.connect(localAnalyser);
+      var data = new Uint8Array(localAnalyser.frequencyBinCount);
+      localLevelInt = setInterval(function(){
+        if (!localAnalyser) return;
+        localAnalyser.getByteTimeDomainData(data);
+        var sum = 0;
+        for (var i = 0; i < data.length; i++){ var v = (data[i] - 128) / 128; sum += v * v; }
+        var level = Math.min(1, Math.sqrt(sum / data.length) * 4);
+        var fill = $("micLevelFill");
+        if (fill) fill.style.width = Math.round(level * 100) + "%";
+        var mutedNow = micMuted || hostMuted;
+        var warn = $("micWarn");
+        if (warn) warn.classList.toggle("hidden", !(mutedNow && level > 0.22));
+        if (mutedNow && level > 0.22 && Date.now() - lastMutedWarnAt > 8000){
+          lastMutedWarnAt = Date.now();
+          showToast("⚠️ مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»", "waiting");
+        }
+      }, 200);
+    } catch (e) { localAnalyser = null; }
+  }
+  function stopLocalLevel(){
+    if (localLevelInt){ clearInterval(localLevelInt); localLevelInt = null; }
+    localAnalyser = null;
+    var fill = $("micLevelFill"); if (fill) fill.style.width = "0%";
+    var warn = $("micWarn"); if (warn) warn.classList.add("hidden");
+  }
+  /* Speaking indicator for colleagues: one AnalyserNode per remote mic. */
+  function startPeerLevel(sid, stream){
+    if (!window.AudioContext) return;
+    try {
+      var c = ac(); if (!c) return;
+      var src = c.createMediaStreamSource(stream);
+      var an = c.createAnalyser(); an.fftSize = 256;
+      src.connect(an);
+      peerAnalysers[sid] = { an: an, data: new Uint8Array(an.frequencyBinCount) };
+    } catch (e) {}
+  }
+  setInterval(function(){
+    var changed = false;
+    Object.keys(peerAnalysers).forEach(function(sid){
+      var rec = peerAnalysers[sid]; if (!rec) return;
+      rec.an.getByteTimeDomainData(rec.data);
+      var sum = 0;
+      for (var i = 0; i < rec.data.length; i++){ var v = (rec.data[i] - 128) / 128; sum += v * v; }
+      var level = Math.sqrt(sum / rec.data.length);
+      var t = remotePeers[sid];
+      if (t){
+        var speaking = level > 0.04;
+        if (t.el.classList.contains("speaking") !== speaking){ t.el.classList.toggle("speaking", speaking); changed = true; }
+      }
+    });
+    if (changed) updateMediaState();
+  }, 300);
+    /* FS-BATCH1: mute on entry. startMic(mutedOnStart=true) is used when
+     joining: the mic starts MUTED (permission asked on the join gesture)
+     and the user unmutes explicitly. Pressing the mic button starts it
+     unmuted (explicit action). Muting is real (track.enabled=false) — the
+     stream stays alive, so unmuting is instant. silent=true suppresses
+     the blocking error dialog (used for the automatic entry attempt). */
+  function startMic(mutedOnStart, silent){
     if (isCompanion){ say("النافذة المرافقة للمشاهدة فقط — شغّل المايك من النافذة الرئيسية للاجتماع."); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-      failAlert("mic", "المايك غير متاح بهاي النافذة",
+      if (!silent) failAlert("mic", "المايك غير متاح بهاي النافذة",
         "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر الوصول للمايك أصلًا — ولهذا ما ظهر أي طلب إذن. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة واسمح بالمايك من أيقونة القفل، وبعدها حاول مرة ثانية.");
       return;
     }
     say("جاري طلب إذن المايك… إذا ظهرت نافذة سماح اضغط «سماح / Allow».");
     var req;
-    try { req = navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch(err){ mediaFail("mic", "المايك", err); return; }
+    try { req = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch(err){ if (!silent) mediaFail("mic", "المايك", err); return; }
     Promise.resolve(req).then(function(stream){
       micStream = stream; micOn = true;
-      $("micBtnLabel").textContent = "كتم المايك"; $("micBtn").classList.add("active"); $("micBtn").classList.remove("off");
+      micMuted = !!mutedOnStart; hostMuted = false;
+      applyMicTrackState();
+      startLocalLevel();
+      updateMicButton();
       broadcastLocalStream(stream, "mic");
-      say("<strong>المايك شغال.</strong> صوتك يوصل هسه لكل من داخل بنفس الغرفة من أي جهاز عبر نفس اتصال الغرفة.");
-    }).catch(function(err){ mediaFail("mic", "المايك", err); });
+      sendMicState();
+      say(micMuted
+        ? "<strong>المايك شغال لكنه مكتوم افتراضيًا.</strong> اضغط «فك الكتم» حتى يسمعك الفريق — وشريط مستوى المايك تحت يبين لك أن مايكك حي."
+        : "<strong>المايك شغال.</strong> صوتك يوصل هسه لكل من داخل بنفس الغرفة من أي جهاز عبر نفس اتصال الغرفة.");
+    }).catch(function(err){
+      if (!silent) mediaFail("mic", "المايك", err);
+      else say("المايك مطفي — اضغط زر «المايك» لتشغيله متى أردت.");
+    });
   }
-  $("micBtn").addEventListener("click", function(){ micOn ? stopMic() : startMic(); });
+  $("micBtn").addEventListener("click", function(){ micOn ? toggleMicMute() : startMic(false, false); });
 
   /* ---------- live pointer ---------- */
   function setPointer(on){
@@ -1819,6 +2440,8 @@
     if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; camVideo.srcObject = null; $("camBtnLabel").textContent = "الكاميرا"; $("camBtn").classList.remove("active"); $("camBtn").classList.add("off"); }
     if (micStream){ micStream.getTracks().forEach(function(t){ t.stop(); }); micStream = null; }
     micOn = false; $("micBtnLabel").textContent = "المايك"; $("micBtn").classList.remove("active"); $("micBtn").classList.add("off");
+    handRaised = false;
+    var _hb = $("handBtn"); if (_hb){ _hb.classList.remove("active-gold"); _hb.setAttribute("aria-pressed", "false"); var _hl = $("handBtnLabel"); if (_hl) _hl.textContent = "رفع اليد"; }
     if (pointerOn) setPointer(false);
     if (drawOn){ drawOn = false; canvas.classList.remove("on"); $("drawBtn").classList.remove("active-gold"); }
     if (controlGranted || controlActive) $("revokeBtn").click();
@@ -1829,6 +2452,67 @@
   $("endBtn").addEventListener("click", function(){
     leaveRoom();
     $("createRoomBtn").textContent = "+ إنشاء غرفة جديدة برمز خاص";
+  });
+
+  /* ---------- FS-BATCH1 wiring: hand, reactions, bell, host controls ---------- */
+  $("handBtn").addEventListener("click", function(){
+    handRaised = !handRaised;
+    $("handBtn").classList.toggle("active-gold", handRaised);
+    $("handBtn").setAttribute("aria-pressed", handRaised ? "true" : "false");
+    $("handBtnLabel").textContent = handRaised ? "إنزال اليد ✋" : "رفع اليد";
+    roomSend({ type: "hand", raised: handRaised, at: Date.now() });
+    announcePresence();
+    say(handRaised ? "رفعت يدك ✋ — المضيف والفريق يشوفونها أول القائمة." : "نزلت يدك.");
+  });
+  document.querySelectorAll(".react-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var emoji = btn.dataset.emoji || "👍";
+      floatReaction(clientId, emoji);
+      roomSend({ type: "reaction", emoji: emoji });
+    });
+  });
+  (function initBellBtn(){
+    var b = $("bellBtn"); if (!b) return;
+    function paint(){
+      b.textContent = soundsEnabled ? "🔔 الأصوات" : "🔕 الأصوات مكتومة";
+      b.setAttribute("aria-pressed", soundsEnabled ? "true" : "false");
+    }
+    paint();
+    b.addEventListener("click", function(){
+      soundsEnabled = !soundsEnabled;
+      try { localStorage.setItem("tfs-sounds", soundsEnabled ? "on" : "off"); } catch (e) {}
+      paint();
+      say(soundsEnabled ? "أصوات التنبيهات (الجرس) شغالة — تسمع دخول وخروج الزملاء." : "أصوات التنبيهات مكتومة — ما تسمع جرس الدخول والخروج.");
+    });
+  })();
+  $("muteAllBtn").addEventListener("click", function(){
+    sendHostCmd("mute-all");
+    showToast("أرسلت أمر كتم الكل 🔇");
+  });
+  $("endAllBtn").addEventListener("click", function(){
+    if (!confirm("إنهاء الاجتماع للجميع؟ يخرج كل المشاركين وتنتهي الغرفة.")) return;
+    sendHostCmd("end-all");
+  });
+  $("peersList").addEventListener("click", function(ev){
+    var t = ev.target && ev.target.closest ? ev.target.closest("[data-act]") : null;
+    if (!t) return;
+    var id = t.dataset.id, act = t.dataset.act;
+    if (act === "mute") sendHostCmd("mute-one", id);
+    if (act === "kick"){
+      var nm = (peers[id] && peers[id].name) || "هذا المشارك";
+      if (!confirm("إخراج " + nm + " من الغرفة؟")) return;
+      sendHostCmd("kick", id);
+    }
+  });
+  $("waitingList").addEventListener("click", function(ev){
+    var t = ev.target && ev.target.closest ? ev.target.closest("[data-wact]") : null;
+    if (!t) return;
+    var id = t.dataset.wid, act = t.dataset.wact;
+    if (act === "admit"){ wsSend({ type: "host-cmd", cmd: "admit", to: id }); }
+    if (act === "decline"){
+      wsSend({ type: "host-cmd", cmd: "decline", to: id });
+      removeWaitingItem(id);
+    }
   });
 
   /* ---------- chat ---------- */

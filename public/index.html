@@ -84,8 +84,10 @@
             <input id="inCode" class="code-in" type="text" placeholder="FS-000000" maxlength="12" autocomplete="off" />
             <div class="err">اكتب رمز الغرفة، أو أنشئ غرفة جديدة من الزر تحت.</div>
           </div>
-          <button class="join-btn" type="submit">ادخل الاجتماع</button>
+          <button class="join-btn" type="submit" id="joinSubmitBtn">ادخل الاجتماع</button>
         </form>
+        <button class="create-btn" id="requestEntryBtn" type="button">ما عندك رمز؟ اطلب الدخول من المضيف</button>
+        <p class="hint hidden" id="requestHint">وضع طلب الدخول: اكتب اسمك وإيميلك ورمز الغرفة (أو افتح رابط طلب الدخول اللي أرسله لك المضيف)، واضغط «اطلب الدخول» — تبقى في غرفة الانتظار حتى يوافق عليك المضيف. اللي عنده الرمز يدخل مباشرة بدون انتظار.</p>
         <div class="divider">أو</div>
         <button class="create-btn" id="createRoomBtn" type="button">+ إنشاء غرفة جديدة برمز خاص</button>
         <details class="link-backup">
@@ -109,6 +111,14 @@
 
   <!-- ======= ROOM ======= -->
   <div class="room-view" id="roomView">
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div class="waiting-view hidden" id="waitingView">
+      <div class="waiting-card">
+        <div class="big" id="waitingTitle">بانتظار موافقة المضيف…</div>
+        <p id="waitingText">أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.</p>
+        <button class="pill-btn" id="waitingCancelBtn" type="button">إلغاء الطلب والرجوع</button>
+      </div>
+    </div>
     <div class="topbar">
       <div class="room-id">
         <img class="room-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="40" height="40" onerror="this.style.display='none'" />
@@ -121,6 +131,7 @@
         <span class="badge"><span class="dot idle" id="sessionDot"></span> مدة الجلسة <span class="timer" id="timer">00:00</span></span>
         <span class="badge" id="syncBadge"><span class="sync-status" id="syncStatus"><span class="dot"></span><span id="syncStatusText">المزامنة: غير متصلة</span></span></span>
         <span class="badge goldb">بدون حد زمني — Unlimited</span>
+        <button class="leave-btn" id="bellBtn" type="button" aria-pressed="true" title="صوت الجرس عند دخول/خروج شخص">🔔 الأصوات</button>
         <button class="leave-btn" id="leaveBtn" type="button">خروج وتغيير الاسم</button>
       </div>
     </div>
@@ -225,10 +236,10 @@
             <video id="camVideo" autoplay playsinline muted></video>
             <div class="tname"><span class="avatar" id="myCamAvatar">؟</span><span id="myCamName">أنت</span></div>
           </div>
-          <div class="tile" id="tileRemoteCam">
-            <video id="remoteCamVideo" autoplay playsinline></video>
-            <div class="tname"><span class="avatar blue" id="remoteCamAvatar">؟</span><span id="remoteCamName">زميلك</span></div>
-          </div>
+          <!-- FS-BATCH1: multi-participant grid — one tile per colleague
+               (video + audio + name + mic state), built by app.js. The old
+               single tileRemoteCam showed only the LAST colleague. -->
+          <div class="remote-tiles" id="remoteTiles"></div>
         </div>
 
         <div class="toolbar" id="toolbar" role="group" aria-label="أدوات الاجتماع">
@@ -243,6 +254,10 @@
           <button class="tbtn off" id="micBtn" type="button">
             <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></span>
             <span id="micBtnLabel">المايك</span>
+          </button>
+          <button class="tbtn" id="handBtn" type="button" aria-pressed="false">
+            <span class="ic">✋</span>
+            <span id="handBtnLabel">رفع اليد</span>
           </button>
           <button class="tbtn" id="ptrBtn" type="button" aria-pressed="false">
             <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l7 18 2.5-7.5L21 11z"/></svg></span>
@@ -273,6 +288,11 @@
             <span>إنهاء</span>
           </button>
         </div>
+        <div class="mic-meter" id="micMeter">
+          <span class="mic-meter-label">مستوى المايك</span>
+          <span class="mic-meter-bar"><span id="micLevelFill"></span></span>
+          <span class="mic-warn hidden" id="micWarn">⚠️ مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»</span>
+        </div>
         <p class="status-line" id="statusLine">جاهز.</p>
         <p class="p2p-note">الاتصال <strong>مباشر بين المتصفحين</strong>: الصوت والصورة والشاشة يمشون من جهاز لجهاز بتقنية WebRTC، والخادم وظيفته الربط والتعارف فقط — لا يمرّ به أي فيديو أو صوت ولا يُخزَّن شيء.</p>
       </div>
@@ -282,7 +302,7 @@
           <h2>المشاركون <span class="count" id="partCount">1</span></h2>
           <div class="person">
             <div class="avatar" id="meAvatar">؟</div>
-            <div class="meta"><b id="meName">أنت</b><span id="hostState">متصل من هذا الجهاز</span></div>
+            <div class="meta"><b id="meName">أنت</b> <span class="host-badge hidden" id="meHostBadge">👑 المضيف</span><span id="hostState">متصل من هذا الجهاز</span></div>
             <span class="sdot"></span>
           </div>
           <div id="peersList"></div>
@@ -291,7 +311,20 @@
             <div class="meta"><b>بانتظار مشارك آخر</b><span id="waitHint">شارك رمز الغرفة ويا زميلك حتى يدخل من جهازه — يظهر هنا أول ما ينضم فعليًا.</span></div>
             <span class="sdot wait"></span>
           </div>
-          <p class="sync-note" id="syncNote"><strong>شلون يظهر الأعضاء الجدد؟</strong> افتح نفس الرابط على الجهاز الثاني (موبايل أو كمبيوتر)، اكتب أي اسم وإيميل، واكتب <strong>نفس رمز الغرفة بالضبط</strong> — تنفتح نفس الغرفة وينضاف العضو الجديد هنا تلقائيًا أول ما يتصل، ويختفي أول ما يطلع. الرمز يتوحّد تلقائيًا: <span dir="ltr">fs123456</span> و <span dir="ltr">FS 123456</span> و <span dir="ltr">FS-123456</span> — وحتى لو كتبته بأرقام عربية — كلها نفس الغرفة. ماكو مضيف ولا صاحب غرفة: الرمز نفسه هو مفتاح قناة الغرفة المشتركة، فأي جهاز يدخل بيه ينضم لنفس الغرفة مباشرة، وتبقى الغرفة شغالة ما دام أي مشارك داخل بيها. <strong>وكل رسائل الغرفة — الحضور والمحادثة وإشارات الاتصال — تمر عبر خادم اجتماعات الشركة الخاص فقط، لا عبر أي وسيط عام.</strong></p>
+          <p class="sync-note" id="syncNote"><strong>شلون يظهر الأعضاء الجدد؟</strong> افتح نفس الرابط على الجهاز الثاني (موبايل أو كمبيوتر)، اكتب أي اسم وإيميل، واكتب <strong>نفس رمز الغرفة بالضبط</strong> — تنفتح نفس الغرفة وينضاف العضو الجديد هنا تلقائيًا أول ما يتصل، ويختفي أول ما يطلع. الرمز يتوحّد تلقائيًا: <span dir="ltr">fs123456</span> و <span dir="ltr">FS 123456</span> و <span dir="ltr">FS-123456</span> — وحتى لو كتبته بأرقام عربية — كلها نفس الغرفة. أول شخص يدخل الغرفة يصير <strong>المضيف</strong> — يقبل الداخلين من غرفة الانتظار، ويقدر يكتم الكل أو يخرج مشارك أو ينهي الاجتماع للجميع. اللي عنده رمز الغرفة يدخل مباشرة، واللي ما عنده رمز يطلب الدخول وينتظر موافقة المضيف. الغرفة تتسع لـ <strong>10 مشاركين</strong> كحد عملي (فريق 7–8 + ضيوف)؛ إذا امتلأت ينتظر الداخل الجديد في غرفة الانتظار حتى يفضى مكان. <strong>وكل رسائل الغرفة — الحضور والمحادثة وإشارات الاتصال — تمر عبر خادم اجتماعات الشركة الخاص فقط، لا عبر أي وسيط عام.</strong></p>
+        </div>
+
+        <!-- FS-BATCH1: host panel — visible only to the room host. -->
+        <div class="panel hidden" id="hostPanel">
+          <h2>👑 لوحة تحكم المضيف</h2>
+          <div class="host-actions">
+            <button class="mini-btn" id="muteAllBtn" type="button">كتم الكل</button>
+            <button class="mini-btn danger-mini" id="endAllBtn" type="button">إنهاء الاجتماع للجميع</button>
+          </div>
+          <div class="waiting-list" id="waitingListWrap">
+            <h3>بانتظار الموافقة <span class="count" id="waitingCount">0</span></h3>
+            <div id="waitingList"><p class="hint">لا يوجد أحد بانتظار الدخول حاليًا.</p></div>
+          </div>
         </div>
 
         <div class="panel">
@@ -306,6 +339,12 @@
           <h2>محادثة الاجتماع</h2>
           <div class="chat-log" id="chatLog">
             <div class="msg"><b>النظام</b>انفتحت الغرفة. الاجتماع بدون حد زمني — يبقى شغال لحد ما تنهيه أنت.</div>
+          </div>
+          <div class="reactions-row" role="group" aria-label="ردود فعل سريعة">
+            <span>رد فعل سريع:</span>
+            <button class="react-btn" type="button" data-emoji="👍" aria-label="أعجبني">👍</button>
+            <button class="react-btn" type="button" data-emoji="❤️" aria-label="قلب">❤️</button>
+            <button class="react-btn" type="button" data-emoji="👏" aria-label="تصفيق">👏</button>
           </div>
           <form class="chat-form" id="chatForm">
             <input id="chatInput" type="text" placeholder="اكتب رسالة للفريق…" autocomplete="off" />
@@ -373,6 +412,7 @@
        small (~110 KB instead of 1.1 MB). */
     (function(){var s=document.querySelector(".brand-logo");if(!s||!s.src)return;document.querySelectorAll(".entry-logo,.room-logo").forEach(function(im){im.src=s.src;});})();
   </script>
+  <script src="brand.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
