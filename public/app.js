@@ -37,6 +37,10 @@
   var isCompanion = urlParams.get("popout") === "1";
   if (isCompanion) document.body.classList.add("popout");
   var companionWantAt = {};
+  /* ---------- FS-BELLFIX-2026-12-03 ----------
+     Bell fix: unlock audio on the join gesture (iOS Safari keeps a
+     lazily-created AudioContext suspended when it is created from a
+     server event, not a tap), self-entry chime, test-bell button. */
   /* ---------- FS-BATCH1-2026-12-03 ----------
      Batch 1: join bell (all), waiting room + host, multi-person grid,
      host controls, TURN via /api/config, rate-limit aware join, hand
@@ -64,6 +68,9 @@
   var localAnalyser = null, localLevelInt = null, lastMutedWarnAt = 0;
   var peerAnalysers = {};         // sid -> {analyser, data}
   var lastJoinBell = {};
+  var audioUnlocked = false;     // FS-BELLFIX: true once resume() ran in a user gesture
+  var selfEntryBellPlayed = false; // FS-BELLFIX: self-entry chime, once per entry
+  var audioBlockedHintShown = false; // FS-BELLFIX: "browser blocked sound" hint, once per entry
 
   var user = { name: "", email: "" };
   var roomCode = "";
@@ -90,6 +97,38 @@
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function(){});
     return audioCtx;
   }
+  /* FS-BELLFIX-2026-12-03: unlock audio inside a user gesture. iOS Safari
+     only lets an AudioContext move to 'running' when resume() is called
+     from a tap/click; a context created from a WebSocket event stays
+     'suspended' and its scheduled tones are silent. Call this FIRST in
+     every entry gesture handler, before any network/join work. Reuses the
+     single audioCtx — never creates a second one. */
+  function unlockAudio(){
+    var c = ac(); if (!c) return false;
+    if (c.state === 'running'){ audioUnlocked = true; return true; }
+    try {
+      var p = c.resume();
+      if (p && p.then) p.then(function(){ audioUnlocked = true; }).catch(function(){});
+    } catch (e) {}
+    return audioUnlocked;
+  }
+  function showAudioBlockedHint(){
+    if (audioBlockedHintShown || isCompanion) return;
+    audioBlockedHintShown = true;
+    say("الصوت محظور من المتصفح — اضغط أي زر داخل الاجتماع مرة واحدة حتى تسمع الجرس.");
+    showToast("الصوت محظور — اضغط أي زر حتى تسمع الجرس", "waiting");
+  }
+  /* FS-BELLFIX: any tap before joining also unlocks, so the context is
+     already running by the time the first bell fires. One-time listeners. */
+  (function unlockOnFirstInteraction(){
+    function h(){ unlockAudio(); }
+    try {
+      document.addEventListener('pointerdown', h, { once: true });
+      document.addEventListener('touchstart', h, { once: true, passive: true });
+    } catch (e) {
+      try { document.addEventListener('pointerdown', h); } catch (e2) {}
+    }
+  })();
   function tone(freq, t0, dur, vol){
     var c = ac(); if (!c) return;
     var o = c.createOscillator(), g = c.createGain();
@@ -103,6 +142,14 @@
   function playBell(kind){
     if (!soundsEnabled || isCompanion) return;
     var c = ac(); if (!c) return;
+    /* FS-BELLFIX: if the context is still suspended, try to resume and
+       schedule the tones anyway (currentTime is frozen while suspended,
+       so they play the moment resume lands). If it is STILL suspended
+       shortly after, say so once instead of ringing silently. */
+    if (c.state === 'suspended'){
+      try { var _rp = c.resume(); if (_rp && _rp.then) _rp.then(function(){ audioUnlocked = true; }).catch(function(){}); } catch (e) {}
+      setTimeout(function(){ var cc = audioCtx; if (cc && cc.state === 'suspended') showAudioBlockedHint(); }, 800);
+    }
     var t = c.currentTime + 0.02;
     if (kind === 'join'){ tone(880, t, 0.5, 0.18); tone(1318.5, t + 0.12, 0.6, 0.15); }
     else if (kind === 'leave'){ tone(659.3, t, 0.4, 0.14); tone(440, t + 0.12, 0.5, 0.12); }
@@ -277,6 +324,7 @@
     return "FS-" + s;
   }
   $("createRoomBtn").addEventListener("click", function(){
+    unlockAudio(); // FS-BELLFIX: unlock inside the tap
     var prev = normalizeCode($("inCode").value);
     var c = genCode();
     var guard = 0;
@@ -876,6 +924,15 @@
       addSystemMsg("اتصلت بغرفة " + roomCode + " على خادم اجتماعات الشركة الخاص. كل من يدخل بنفس الرمز — موبايل أو كمبيوتر — يدخل هاي الغرفة نفسها ويظهر هنا.");
       (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true, p); });
       renderPeers();
+      /* FS-BELLFIX-2026-12-03: self-entry chime — the local user hears ONE
+         bell confirming entry, even when alone in the room. Guarded to
+         exactly once per entry (reconnect / peer refresh must not re-ring),
+         and skipped for the companion pop-out (main tab already rings) and
+         for the admitted path (handleAdmitted already rang once). */
+      if (!isCompanion && !selfEntryBellPlayed){
+        selfEntryBellPlayed = true;
+        if (soundsEnabled){ playBell('join'); showToast("دخلت الغرفة — الجرس شغال"); }
+      }
       announcePresence();
       /* FS-BATCH1: push my streams only after the TURN config lands, so
          the peer connections are built with the real ICE servers. */
@@ -1442,6 +1499,8 @@
   /* ---------- join flow ---------- */
   function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
   function enterRoom(name, email, code, opts){
+    unlockAudio(); // FS-BELLFIX: still inside the join gesture call stack
+    if (!(opts && opts.skipSync)){ selfEntryBellPlayed = false; audioBlockedHintShown = false; }
     user.name = name; user.email = email; roomCode = normalizeCode(code) || String(code || "").toUpperCase();
     /* Remember who I am, so the companion pop-out can rejoin the same room
        without asking for name/email again. */
@@ -1503,6 +1562,7 @@
   }
   $("joinForm").addEventListener("submit", function(ev){
     ev.preventDefault();
+    unlockAudio(); // FS-BELLFIX: unlock inside the join tap (covers direct join + no-code request)
     var name = $("inName").value.trim();
     var email = $("inEmail").value.trim();
     var code = $("inCode").value.trim();
@@ -1521,6 +1581,7 @@
   });
   /* Lobby toggle: direct join (I have the code) <-> request entry (no code). */
   $("requestEntryBtn").addEventListener("click", function(){
+    unlockAudio(); // FS-BELLFIX
     requestMode = !requestMode;
     $("fCode").style.display = requestMode ? "none" : "";
     $("requestHint").classList.toggle("hidden", !requestMode);
@@ -1547,6 +1608,7 @@
     $(id).addEventListener("input", function(){ $(id).closest(".field").classList.remove("invalid"); });
   });
   $("linkJoinBtn").addEventListener("click", function(){
+    unlockAudio(); // FS-BELLFIX: unlock inside the tap
     var v = $("inLink").value.trim();
     var found = "";
     var qm = v.match(/[?&](?:room|code)=([A-Za-z0-9-]+)/i);
@@ -1631,6 +1693,7 @@
     $("roomView").classList.remove("waiting-only");
   }
   function cancelWaiting(){
+    selfEntryBellPlayed = false; audioBlockedHintShown = false; // FS-BELLFIX
     hideWaitingView();
     stopMeshRoom();
     $("roomView").classList.remove("show");
@@ -1639,10 +1702,12 @@
     window.scrollTo(0, 0);
   }
   function handleAdmitted(d){
+    unlockAudio(); // FS-BELLFIX: attempt resume even though this is a server event
     wsServerId = d.id; wsJoined = true;
     isHost = false; hostId = d.hostId || ""; configToken = d.configToken || "";
     (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true, p); });
     hideWaitingView();
+    selfEntryBellPlayed = true; // FS-BELLFIX: this ring IS the self-entry chime — 'joined' must not ring a second one
     playBell("join");
     showToast("وافق المضيف على دخولك — أهلًا بيك في الغرفة");
     enterRoom(user.name, user.email, roomCode, { skipSync: true });
@@ -1651,6 +1716,7 @@
   /* Request entry (no-code path): connect the signalling socket ONLY —
      no BroadcastChannel presence, no media — until the host admits us. */
   function requestEntry(name, email, code){
+    unlockAudio(); // FS-BELLFIX: called synchronously from the join submit
     user.name = name; user.email = email;
     roomCode = normalizeCode(code) || "";
     try { localStorage.setItem("tfs-identity", JSON.stringify({ name: name, email: email, room: roomCode })); } catch (e) {}
@@ -1711,6 +1777,7 @@
     } catch(e){}
     roomCode = "";
     isHost = false; hostId = ""; handRaised = false; micMuted = false; hostMuted = false;
+    selfEntryBellPlayed = false; audioBlockedHintShown = false; // FS-BELLFIX
     waitingList = {};
     var _toasts = $("toasts"); if (_toasts) _toasts.innerHTML = "";
     hideWaitingView();
@@ -2483,6 +2550,28 @@
       try { localStorage.setItem("tfs-sounds", soundsEnabled ? "on" : "off"); } catch (e) {}
       paint();
       say(soundsEnabled ? "أصوات التنبيهات (الجرس) شغالة — تسمع دخول وخروج الزملاء." : "أصوات التنبيهات مكتومة — ما تسمع جرس الدخول والخروج.");
+    });
+  })();
+  /* FS-BELLFIX-2026-12-03: test-bell button. bellBtn stays the on/off
+     toggle — this button only PLAYS the bell. One tap from a cold load
+     on iOS must ring: unlockAudio() runs inside the click (a real user
+     gesture), so resume() is allowed. If sounds were off, the tap turns
+     them ON first (and repaints bellBtn + saves 'tfs-sounds'), then rings.
+     In the companion pop-out it does nothing except a message — the main
+     tab is the one that rings. */
+  (function initTestBellBtn(){
+    var b = $("testBellBtn"); if (!b) return;
+    b.addEventListener("click", function(){
+      if (isCompanion){ say("جرّب الجرس من النافذة الرئيسية — هاي النافذة للمراقبة فقط."); return; }
+      unlockAudio();
+      if (!soundsEnabled){
+        soundsEnabled = true;
+        try { localStorage.setItem("tfs-sounds", "on"); } catch (e) {}
+        var bb = $("bellBtn");
+        if (bb){ bb.textContent = "🔔 الأصوات"; bb.setAttribute("aria-pressed", "true"); }
+      }
+      playBell("join");
+      showToast("هذا صوت الجرس — إذا سمعته فالجرس شغال");
     });
   })();
   $("muteAllBtn").addEventListener("click", function(){
