@@ -54,10 +54,11 @@
   /* FS-UI3-STEP2: i18n helper — translates via i18n.js when loaded, else
      returns the plain-Arabic fallback. Never throws. */
   function fsmT(k, fb){ try { if (window.fsmT) return window.fsmT(k, fb); } catch (e) {} return fb; }
+  function fsmTf(k, fb, vars){ try { if (window.fsmTf) return window.fsmTf(k, fb, vars); } catch (e) {} var s = fsmT(k, fb); if (vars) Object.keys(vars).forEach(function(n){ s = s.split("{" + n + "}").join(String(vars[n] == null ? "" : vars[n])); }); return s; }
   var BRAND = window.FS_BRAND || { company: 'The Future Shield', short: 'Future Shield', website: 'https://www.thefutureshield.com/', domain: 'meeting.thefutureshield.com', limits: { maxParticipants: 10 } };
   var MAX_PARTICIPANTS = (BRAND.limits && BRAND.limits.maxParticipants) || 10;
   try { document.title = BRAND.company + ' Meeting'; } catch (e) {}
-  try { var _rn = document.querySelector('.room-name'); if (_rn) _rn.textContent = 'غرفة اجتماع — فريق ' + BRAND.short; } catch (e) {}
+  try { var _rn = document.querySelector('.room-name'); if (_rn) _rn.textContent = fsmT("top.roomName", "غرفة اجتماع"); } catch (e) {}
   var isHost = false, hostId = "";
   var waitingList = {};           // waiting peer id -> {name, email, full}
   var requestMode = false;        // lobby: request entry (no code) vs direct join
@@ -127,8 +128,8 @@
   function showAudioBlockedHint(){
     if (audioBlockedHintShown || isCompanion) return;
     audioBlockedHintShown = true;
-    say("الصوت محظور من المتصفح — اضغط أي زر داخل الاجتماع مرة واحدة حتى تسمع الجرس.");
-    showToast("الصوت محظور — اضغط أي زر حتى تسمع الجرس", "waiting");
+    say(fsmT("mtg.s_audioBlocked", "الصوت محظور من المتصفح — اضغط أي زر داخل الاجتماع مرة واحدة حتى تسمع الجرس."));
+    showToast(fsmT("mtg.t_audioBlocked", "الصوت محظور — اضغط أي زر حتى تسمع الجرس"), "waiting");
   }
   /* FS-BELLFIX: any tap before joining also unlocks, so the context is
      already running by the time the first bell fires. One-time listeners. */
@@ -2840,24 +2841,26 @@
       if (isHost){
         var acts = document.createElement("span"); acts.className = "row-actions";
         var mb = document.createElement("button"); mb.className = "mini-btn"; mb.type = "button";
-        mb.textContent = p.mic ? "كتم" : "مكتوم ✓"; mb.dataset.act = "mute"; mb.dataset.id = id;
+        mb.textContent = p.mic ? fsmT("mtg.muteBtn", "كتم") : fsmT("mtg.mutedBtn", "مكتوم ✓"); mb.dataset.act = "mute"; mb.dataset.id = id;
         var kb = document.createElement("button"); kb.className = "mini-btn danger-mini"; kb.type = "button";
-        kb.textContent = "إخراج"; kb.dataset.act = "kick"; kb.dataset.id = id;
+        kb.textContent = fsmT("mtg.kickBtn", "إخراج"); kb.dataset.act = "kick"; kb.dataset.id = id;
         acts.appendChild(mb); acts.appendChild(kb); row.appendChild(acts);
       }
       list.appendChild(row);
     });
     var total = 1 + ids.length;
-    $("partCount").textContent = String(total) + '/' + MAX_PARTICIPANTS;
+    var _pc = $("partCount"); if (_pc) _pc.textContent = String(total) + '/' + MAX_PARTICIPANTS;
+    var _tc = $("topCount"); if (_tc) _tc.textContent = String(total) + '/' + MAX_PARTICIPANTS;
     var waiting = $("waitingRow");
     if (waiting) waiting.style.display = ids.length ? "none" : "flex";
-    if (ids.length) setSyncStatus(true, "المزامنة: متصلة — " + total + " مشارك بنفس الغرفة " + roomCode);
-    else if (wsJoined) setSyncStatus(true, "المزامنة: متصل بغرفة " + roomCode + " على خادم الشركة — بانتظار مشارك يدخل بنفس الرمز");
+    if (ids.length) setSyncStatus(true, fsmTf("mtg.syncLive", "المزامنة: متصلة — " + total + " مشارك بنفس الغرفة " + roomCode, { total: total, code: roomCode }));
+    else if (wsJoined) setSyncStatus(true, fsmTf("mtg.syncWait", "المزامنة: متصل بغرفة " + roomCode + " على خادم الشركة — بانتظار مشارك يدخل بنفس الرمز", { code: roomCode }));
     var alone = $("aloneCard");
     if (alone) alone.classList.toggle("show", ids.length === 0);
     if (shareStream) updatePresenterChips();
     if (isCompanion) renderPopoutChips(ids);
     refreshShareWait();
+    updateEmptyState();
   }
   /* Companion pop-out: who is in the room, as small avatar chips.
      FS-POPOUT-COUNT-2026-12-02: the pop-out is the sharer's own window, not
@@ -2902,9 +2905,9 @@
       if (peers[d.from]){
         var leaver = peers[d.from].name || "مشارك";
         delete peers[d.from]; renderPeers();
-        addSystemMsg("غادر " + leaver + " الغرفة.");
+        addSystemMsg(fsmTf("mtg.sysLeft", "غادر " + leaver + " الغرفة.", { name: leaver }));
         playBell("leave");
-        showToast("غادر " + leaver + " الغرفة", "leave");
+        showToast(fsmTf("mtg.t_left", "غادر " + leaver + " الغرفة", { name: leaver }), "leave");
       }
       return;
     }
@@ -2935,7 +2938,7 @@
          Shared Files panel (via the Workspace hook) + show it in chat.
          Own echo is already filtered above (d.from === clientId). */
       fsmHook("file-shared", d);
-      if (d.file && d.file.name) addSystemMsg("أرفق " + (d.name || "مشارك") + " ملفًا: " + d.file.name + " (" + fmtFileSize(d.file.size || 0) + ")");
+      if (d.file && d.file.name) addSystemMsg(fsmTf("mtg.sysFile", "أرفق " + (d.name || "مشارك") + " ملفًا: " + d.file.name + " (" + fmtFileSize(d.file.size || 0) + ")", { name: (d.name || "مشارك"), file: d.file.name, size: fmtFileSize(d.file.size || 0) }));
       return;
     }
     if (d.type === "file-deleted"){
@@ -2986,11 +2989,11 @@
       if (d.to !== clientId) return;
       if (d.approved){
         controlActive = true;
-        say("<strong>تمت الموافقة — أنت تتحكم الآن.</strong> مؤشرك يظهر عند زميلك بعلامة «يتحكم»، ونقراتك تظهر وميض على شاشته. أوقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا» بلوحة الصلاحيات.");
+        say(fsmT("mtg.s_ctrlGranted", "تمت الموافقة — أنت تتحكم الآن. مؤشرك يظهر عند زميلك بعلامة «يتحكم»، ونقراتك تظهر وميضًا على شاشته. أوقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا» بلوحة الصلاحيات."));
         showTag("أنت تتحكم الآن — مؤشرك مسيطر");
       } else {
         controlTarget = "";
-        say("انرفض طلب التحكم. المؤشر المباشر والرسم يشتغلون بدون أي صلاحية تحكم — آمن وكافٍ لأغلب الشغل.");
+        say(fsmT("mtg.s_ctrlDenied", "انرفض طلب التحكم. المؤشر المباشر والرسم يعملان دون أي صلاحية تحكم — آمن وكافٍ لأغلب العمل."));
       }
       return;
     }
@@ -3003,11 +3006,11 @@
         ps0.textContent = "التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.";
         $("revokeBtn").disabled = true;
         renderPeers();
-        say("انوقف التحكم فورًا ورجعت السيطرة الكاملة إلك.");
+        say(fsmT("mtg.s_ctrlStopped", "توقف التحكم فورًا وعادت السيطرة الكاملة إليك."));
       }
       if (controlActive){
         controlActive = false; controlTarget = "";
-        say("أوقف زميلك التحكم — رجع مؤشرك مؤشر عادي.");
+        say(fsmT("mtg.s_ctrlStoppedByPeer", "أوقف زميلك التحكم — عاد مؤشرك مؤشرًا عاديًا."));
       }
       return;
     }
@@ -3027,7 +3030,7 @@
         peers[hk].handAt = d.raised ? (d.at || Date.now()) : 0;
         renderPeers();
         updateRemoteTileHand(hk);
-        if (d.raised) showToast((d.name || "مشارك") + " رفع يده");
+        if (d.raised) showToast(fsmTf("mtg.t_handUp", (d.name || "مشارك") + " رفع يده", { name: (d.name || "مشارك") }));
       }
       return;
     }
@@ -3088,9 +3091,9 @@
         if (micStream && micOn) startOutgoing(d.from, micStream, "mic");
       }
       if (d.type !== "heartbeat"){
-        addSystemMsg("انضم " + (d.name || "مشارك") + " إلى الغرفة " + roomCode + ".");
+        addSystemMsg(fsmTf("mtg.sysJoined", "انضم " + (d.name || "مشارك") + " إلى الغرفة " + roomCode + ".", { name: (d.name || "مشارك"), code: roomCode }));
         playJoinBell(d.name || "مشارك");
-        showToast("انضم " + (d.name || "مشارك") + " إلى الغرفة");
+        showToast(fsmTf("mtg.t_joined", "انضم " + (d.name || "مشارك") + " إلى الغرفة", { name: (d.name || "مشارك") }));
       }
     }
   }
@@ -3265,9 +3268,9 @@
     };
     renderPeers();
     if (isNew && !silent){
-      addSystemMsg("انضم " + (name || "مشارك") + " إلى الغرفة " + roomCode + ".");
+      addSystemMsg(fsmTf("mtg.sysJoined", "انضم " + (name || "مشارك") + " إلى الغرفة " + roomCode + ".", { name: (name || "مشارك"), code: roomCode }));
       playJoinBell(name || "مشارك");
-      showToast("انضم " + (name || "مشارك") + " إلى الغرفة");
+      showToast(fsmTf("mtg.t_joined", "انضم " + (name || "مشارك") + " إلى الغرفة", { name: (name || "مشارك") }));
       if (shareStream) startOutgoing(sid, shareStream, "share");
       if (camStream) startOutgoing(sid, camStream, "cam");
       if (micStream && micOn) startOutgoing(sid, micStream, "mic");
@@ -3284,7 +3287,7 @@
       isHost = !!d.isHost; hostId = d.hostId || ""; configToken = d.configToken || "";
       refreshHostUI();
       setSyncStatus(true, "المزامنة بين الأجهزة: متصل بخادم اجتماعات الشركة — نفس الرمز = نفس الغرفة " + roomCode + " على أي جهاز");
-      addSystemMsg("اتصلت بغرفة " + roomCode + " على خادم اجتماعات الشركة الخاص. كل من يدخل بنفس الرمز — موبايل أو كمبيوتر — يدخل هاي الغرفة نفسها ويظهر هنا.");
+      addSystemMsg(fsmTf("mtg.sysConnected", "اتصلت بغرفة " + roomCode + " على خادم اجتماعات الشركة الخاص. كل من يدخل بنفس الرمز — موبايل أو كمبيوتر — يدخل هذه الغرفة نفسها ويظهر هنا.", { code: roomCode }));
       (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true, p); });
       renderPeers();
       /* FS-BELLFIX-2026-12-03: self-entry chime — the local user hears ONE
@@ -3294,7 +3297,7 @@
          for the admitted path (handleAdmitted already rang once). */
       if (!isCompanion && !selfEntryBellPlayed){
         selfEntryBellPlayed = true;
-        if (soundsEnabled){ playBell('join'); showToast("دخلت الغرفة — الجرس شغال"); }
+        if (soundsEnabled){ playBell('join'); showToast(fsmT("mtg.t_enteredBell", "دخلت الغرفة — الجرس يعمل")); }
       }
       announcePresence();
       /* FS-BATCH1: push my streams only after the TURN config lands, so
@@ -3335,17 +3338,17 @@
       Object.keys(peers).forEach(function(k){ if (k === d.id || peers[k].sid === d.id) delete peers[k]; });
       renderPeers();
       if (hadPeer){
-        addSystemMsg("غادر " + leftName + " الغرفة.");
+        addSystemMsg(fsmTf("mtg.sysLeft", "غادر " + leftName + " الغرفة.", { name: leftName }));
         playBell("leave");
-        showToast("غادر " + leftName + " الغرفة", "leave");
+        showToast(fsmTf("mtg.t_left", "غادر " + leftName + " الغرفة", { name: leftName }), "leave");
       }
       return;
     }
     /* FS-BATCH1: host / waiting-room / host-command messages from the server. */
     if (d.type === "host"){
       isHost = true; refreshHostUI();
-      showToast("صرت مضيف الغرفة — غادر المضيف السابق", "waiting");
-      say("<strong>صرت مضيف الغرفة.</strong> تقدر تقبل الداخلين من غرفة الانتظار، وتكتم الكل أو تخرج مشاركًا من لوحة المضيف.");
+      showToast(fsmT("mtg.t_becameHost", "أصبحت مضيف الغرفة — غادر المضيف السابق"), "waiting");
+      say(fsmT("mtg.s_becameHost", "أصبحت مضيف الغرفة. يمكنك قبول الداخلين من غرفة الانتظار، وكتم الكل أو إخراج مشارك من لوحة المضيف."));
       return;
     }
     if (d.type === "host-changed"){
@@ -3365,8 +3368,8 @@
     if (d.type === "declined"){
       hideWaitingView();
       stopMeshRoom();
-      showLobbyNotice(d.message || "رفض المضيف دخولك إلى الغرفة.");
-      say("رفض المضيف دخولك إلى الغرفة.");
+      showLobbyNotice(d.message || fsmT("mtg.s_denied", "رفض المضيف دخولك إلى الغرفة."));
+      say(fsmT("mtg.s_denied", "رفض المضيف دخولك إلى الغرفة."));
       return;
     }
     if (d.type === "waiting-request"){
@@ -3374,7 +3377,8 @@
       waitingList[wp.id] = { name: wp.name || "مشارك", email: wp.email || "", full: !!d.full };
       renderWaitingList();
       playBell("waiting");
-      showToast((wp.name || "مشارك") + " يطلب الدخول إلى الغرفة", "waiting");
+      showToast(fsmTf("mtg.t_waitingReq", (wp.name || "مشارك") + " يطلب الدخول إلى الغرفة", { name: (wp.name || "مشارك") }), "waiting");
+      if (isHost) openSideTab("host");
       return;
     }
     if (d.type === "waiting-left"){
@@ -3382,7 +3386,7 @@
       return;
     }
     if (d.type === "admit-failed"){
-      showToast(d.message || "الغرفة ممتلئة — لا يوجد مكان فارغ بعد.", "waiting");
+      showToast(d.message || fsmT("mtg.t_roomFull", "الغرفة ممتلئة — لا يوجد مكان فارغ بعد."), "waiting");
       return;
     }
     if (d.type === "host-mute"){
@@ -3390,17 +3394,17 @@
       return;
     }
     if (d.type === "host-muted-all"){
-      showToast("المضيف كتم الكل", "waiting");
+      showToast(fsmT("mtg.t_muteAll", "المضيف كتم الكل"), "waiting");
       return;
     }
     if (d.type === "kicked"){
       leaveRoom();
-      showLobbyNotice(d.message || "أخرجك المضيف من الغرفة.");
+      showLobbyNotice(d.message || fsmT("mtg.s_kicked", "أخرجك المضيف من الغرفة."));
       return;
     }
     if (d.type === "meeting-ended"){
       leaveRoom();
-      showLobbyNotice(d.message || "أنهى المضيف الاجتماع للجميع.");
+      showLobbyNotice(d.message || fsmT("mtg.s_ended", "أنهى المضيف الاجتماع للجميع."));
       return;
     }
     if (d.type === "error"){
@@ -3409,9 +3413,9 @@
       } else if (pendingJoinRequest){
         pendingJoinRequest = false;
         stopMeshRoom();
-        showLobbyNotice(d.message || "صار خطأ أثناء الدخول.");
+        showLobbyNotice(d.message || fsmT("mtg.s_joinErr", "صار خطأ أثناء الدخول."));
       } else {
-        showLobbyNotice(d.message || "صار خطأ.");
+        showLobbyNotice(d.message || fsmT("mtg.s_err", "صار خطأ."));
       }
       return;
     }
@@ -3736,7 +3740,7 @@
     var p = peers[sid] || {};
     if (p.hand){
       var b = document.createElement('span');
-      b.className = 'hand-badge'; b.textContent = 'رافع يده';
+      b.className = 'hand-badge'; b.textContent = fsmT("mtg.handBadge", "رافع يده");
       t.el.appendChild(b);
     }
   }
@@ -3758,7 +3762,7 @@
     sn.textContent = who + ' — يشارك الشاشة';
     sn.classList.add('show');
     showTag(who + ' — مشاركة الشاشة');
-    say('<strong>' + esc(who) + '</strong> يشارك شاشته — وصل بث شاشته، جاري إظهار الصورة كاملة على المسرح…');
+    say(fsmTf("mtg.s_sharingWho", "<strong>" + esc(who) + "</strong> يشارك شاشته — وصل بث شاشته، جاري إظهار الصورة كاملة على المسرح…", { name: "<strong>" + esc(who) + "</strong>" }));
   }
   function floatReaction(fromId, emoji){
     var t = tileFor(fromId);
@@ -3785,14 +3789,14 @@
       var cp = tile.videoEl.play(); if (cp && cp.catch) cp.catch(function(){});
       tile.el.classList.remove('audio-only');
       if (!remoteSrc.cam) remoteSrc.cam = fromId;
-      say('<strong>' + esc(who) + '</strong> شغّل كامرته — صورته ظاهرة عندك هسه ببلاطة وحدها مكتوب عليها اسمه.');
+      say(fsmTf("mtg.s_camOnWho", "<strong>" + esc(who) + "</strong> شغّل كاميرته — صورته ظاهرة عندك الآن في بلاطة وحدها مكتوب عليها اسمه.", { name: "<strong>" + esc(who) + "</strong>" }));
     } else if (kind === 'mic'){
       tile.micStream = stream;
       tile.audioEl.srcObject = stream;
       var ap = tile.audioEl.play(); if (ap && ap.catch) ap.catch(function(){});
       if (!remoteSrc.mic) remoteSrc.mic = fromId;
       startPeerLevel(fromId, stream);
-      say('<strong>' + esc(who) + '</strong> شغّل مايكه — صوته واصلك بنفس الغرفة.');
+      say(fsmTf("mtg.s_micOnWho", "<strong>" + esc(who) + "</strong> شغّل مايكه — صوته يصلك في الغرفة نفسها.", { name: "<strong>" + esc(who) + "</strong>" }));
     }
     updateMediaState();
   }
@@ -3845,7 +3849,7 @@
     var rv = $("remoteVideo");
     var framesOk = !!(remoteShareStream && rv && rv.videoWidth > 0);
     if (framesOk){
-      if (el.classList.contains("show")) say("<strong>وصلت الشاشة.</strong> صورة شاشة " + esc(sharerName || "زميلك") + " ظاهرة عندك الآن كاملة وواضحة على المسرح.");
+      if (el.classList.contains("show")) say(fsmTf("mtg.s_shareArrived", "وصلت الشاشة. صورة شاشة " + esc(sharerName || "زميلك") + " ظاهرة عندك الآن كاملة وواضحة على المسرح.", { name: esc(sharerName || "زميلك") }));
       el.classList.remove("show");
       shareWaitSince = 0; shareWaitPeer = "";
       return;
@@ -3858,26 +3862,27 @@
     shareWaitPeer = sharerId || remoteSrc.share;
     if (!shareWaitSince) shareWaitSince = now;
     if (remoteShareStream){
-      $("shareWaitTitle").textContent = "وصلت إشارة الشاشة لكن الصورة لم تظهر بعد…";
-      $("shareWaitText").textContent = "الاتصال والمؤشر واصلان، لكن فريمات الشاشة نفسها لم تصل بعد. جاري طلب إعادة الإرسال تلقائيًا — أو اضغط الزر الآن. إذا تكررت، خلي زميلك يوقف المشاركة ويعيدها، وتأكدوا أن الشبكة مستقرة.";
+      $("shareWaitTitle").textContent = fsmT("mtg.swSignalTitle", "وصلت إشارة الشاشة لكن الصورة لم تظهر بعد…");
+      $("shareWaitText").textContent = fsmT("mtg.swSignalText", "الاتصال والمؤشر واصلان، لكن فريمات الشاشة نفسها لم تصل بعد. جاري طلب إعادة الإرسال تلقائيًا — أو اضغط الزر الآن. إذا تكررت، اطلب من زميلك إيقاف المشاركة وإعادتها، وتأكدوا أن الشبكة مستقرة.");
     } else {
-      $("shareWaitTitle").textContent = (sharerName || "زميلك") + " يشارك شاشته الآن — بانتظار وصول الصورة…";
-      $("shareWaitText").textContent = "وصل إعلان المشاركة والمؤشر يتحرك، لكن بث الشاشة نفسه لم يصل بعد. جاري طلب إعادة الإرسال تلقائيًا — أو اضغط الزر الآن.";
+      $("shareWaitTitle").textContent = fsmTf("mtg.swWaitTitle", (sharerName || "زميلك") + " يشارك شاشته الآن — بانتظار وصول الصورة…", { name: (sharerName || "زميلك") });
+      $("shareWaitText").textContent = fsmT("mtg.swWaitText", "وصل إعلان المشاركة والمؤشر يتحرك، لكن بث الشاشة نفسه لم يصل بعد. جاري طلب إعادة الإرسال تلقائيًا — أو اضغط الزر الآن.");
     }
     el.classList.add("show");
     if (now - shareWaitSince > 3500) maybeAutoWant("share", shareWaitPeer);
   }
   function addSystemMsg(text){
     var d = document.createElement("div"); d.className = "msg";
-    var b = document.createElement("b"); b.textContent = "النظام";
+    var b = document.createElement("b"); b.textContent = fsmT("chat.sysName", "النظام");
     d.appendChild(b); d.appendChild(document.createTextNode(text));
     $("chatLog").appendChild(d); $("chatLog").scrollTop = $("chatLog").scrollHeight;
   }
   function addChatMsg(name, text, mine){
     var d = document.createElement("div"); d.className = "msg";
-    var b = document.createElement("b"); b.textContent = mine ? name + " — أنت" : name;
+    var b = document.createElement("b"); b.textContent = mine ? name + fsmT("mtg.youSuffix", " — أنت") : name;
     d.appendChild(b); d.appendChild(document.createTextNode(text));
     $("chatLog").appendChild(d); $("chatLog").scrollTop = $("chatLog").scrollHeight;
+    if (!mine) markChatUnread();
   }
   window.addEventListener("beforeunload", function(){ roomSend({ type: "leave" }); });
 
@@ -3933,6 +3938,74 @@
     if (wv) wv.classList.toggle("hidden", name !== "waiting");
   }
 
+  /* ---------- FS-UI3-STEP4: side panel tabs + chat unread + empty state ----------
+     The side panel (aside) shows ONE tab at a time; the layout only gets its
+     340px column while the panel is open (layout.side-open). */
+  var sideTabName = "people", unreadChat = 0;
+  function sideTabPanels(name){
+    return { people: ["peoplePanel"], chat: ["chatPanel"], files: ["filesPanel"], host: ["hostPanel", "permPanel", "hostNotHost"] }[name] || [];
+  }
+  function setSideTab(name){
+    sideTabName = name;
+    ["people", "chat", "files", "host"].forEach(function(n){
+      var tb = $("sideTab-" + n); if (tb) tb.classList.toggle("active", n === name);
+    });
+    ["peoplePanel", "chatPanel", "filesPanel", "hostPanel", "permPanel", "hostNotHost"].forEach(function(id){
+      var el = $(id); if (!el) return;
+      el.classList.toggle("tab-hidden", sideTabPanels(name).indexOf(id) === -1);
+    });
+    if (name === "chat") clearChatUnread();
+  }
+  function openSideTab(name){
+    var layout = $("roomLayout"); if (layout) layout.classList.add("side-open");
+    setSideTab(name);
+  }
+  function closeSide(){
+    var layout = $("roomLayout"); if (layout) layout.classList.remove("side-open");
+  }
+  function markChatUnread(){
+    unreadChat++;
+    ["chatTabDot", "chatBtnDot"].forEach(function(id){ var el = $(id); if (el) el.classList.remove("hidden"); });
+  }
+  function clearChatUnread(){
+    unreadChat = 0;
+    ["chatTabDot", "chatBtnDot"].forEach(function(id){ var el = $(id); if (el) el.classList.add("hidden"); });
+  }
+  function updateEmptyState(){
+    var avBox = $("emptyAvatars"), who = $("emptyWho"), codeEl = $("emptyRoomCode");
+    if (codeEl && roomCode) codeEl.textContent = roomCode;
+    if (!avBox || !who) return;
+    var names = [];
+    var me = (user && user.name) || "أنت";
+    names.push({ name: me, cls: "gold", initial: (me.trim().charAt(0) || "؟") });
+    Object.keys(peers || {}).slice(0, 4).forEach(function(id){
+      var p = peers[id] || {};
+      var nm = p.name || "مشارك";
+      names.push({ name: nm, cls: peerColor(id), initial: (nm.trim().charAt(0) || "؟") });
+    });
+    var total = names.length;
+    avBox.innerHTML = "";
+    names.slice(0, 5).forEach(function(n){
+      var s = document.createElement("span");
+      s.className = "av " + n.cls; s.textContent = n.initial;
+      avBox.appendChild(s);
+    });
+    if (total > 5){
+      var m = document.createElement("span");
+      m.className = "av more"; m.textContent = "+" + (total - 5);
+      avBox.appendChild(m);
+    }
+    var isEn = document.documentElement.lang === "en";
+    var labelNames = names.slice(0, 3).map(function(n){ return n.name; });
+    if (total <= 1){
+      who.textContent = fsmT("mtg.emptyWhoAlone", "أنت وحدك في الغرفة الآن — أرسل الرمز لزميلك لينضم.");
+    } else if (total <= 3){
+      who.textContent = fsmTf("mtg.emptyWho", labelNames.join("، ") + " في الغرفة", { names: labelNames.join(isEn ? ", " : "، ") });
+    } else {
+      who.textContent = fsmTf("mtg.emptyWhoMore", labelNames.join("، ") + " و" + (total - 3) + " آخرون في الغرفة", { names: labelNames.join(isEn ? ", " : "، "), more: total - 3 });
+    }
+  }
+
   /* ---------- join flow ---------- */
   function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
   function enterRoom(name, email, code, opts){
@@ -3955,17 +4028,20 @@
     $("userAvatar").textContent = initial;
     $("meAvatar").textContent = initial;
     $("userChipName").textContent = name;
-    $("meName").textContent = name + " — أنت";
-    $("myPtrTag").textContent = name + " — أنت تأشّر";
+    $("meName").textContent = name + fsmT("mtg.youSuffix", " — أنت");
+    $("myPtrTag").textContent = name + fsmT("mtg.youPointing", " — أنت تأشّر");
     $("roomCodeChip").textContent = roomCode;
     $("aloneCode").textContent = roomCode;
-    $("myCamName").textContent = name + " — أنت";
+    var _erc = $("emptyRoomCode"); if (_erc) _erc.textContent = roomCode;
+    var _tc2 = $("topCount"); if (_tc2) _tc2.textContent = "1/" + MAX_PARTICIPANTS;
+    updateEmptyState();
+    $("myCamName").textContent = name + fsmT("mtg.youSuffix", " — أنت");
     $("myCamAvatar").textContent = initial;
-    $("waitHint").textContent = "شارك رمز الغرفة " + roomCode + " ويا زميلك حتى يدخل من جهازه — يظهر هنا أول ما ينضم فعليًا.";
+    $("waitHint").textContent = fsmTf("ppl.waitHintCode", "شارك رمز الغرفة " + roomCode + " مع زميلك حتى يدخل من جهازه — يظهر هنا فور انضمامه.", { code: roomCode });
     if (testStream){
       testStream.getTracks().forEach(function(t){ t.stop(); }); testStream = null;
       var tv = $("testVideo"); tv.srcObject = null; tv.style.display = "none";
-      $("testCamBtn").textContent = "اختبار الكاميرا قبل الدخول";
+      $("testCamBtn").textContent = fsmT("entry.testCam", "اختبار الكاميرا قبل الدخول");
     }
     updateMediaState();
     setScreen("meeting");
@@ -3988,8 +4064,8 @@
          with a status hint, never a blocking dialog on entry. */
       setTimeout(function(){ if (!micStream && !micOn) startMic(true, true); }, 300);
     }
-    say("<strong>أهلًا بيك، " + esc(name) + ".</strong> أنت داخل الغرفة <strong>" + esc(roomCode) + "</strong> وجاري ربطك بيها عبر الأجهزة — شارة «المزامنة» فوق تتحول لمتصلة أول ما يكتمل الربط. أي واحد يفتح نفس الرابط من موبايله أو كمبيوتره ويدخل بنفس الرمز <strong>" + esc(roomCode) + "</strong> يدخل هاي الغرفة نفسها، يظهر اسمه بقائمة المشاركين فورًا، وتشوفون شاشات بعض وتسمعون بعض. اضغط «شارك شاشتك» أو «الكاميرا» أو «المايك» وكلها توصل للبقية بنفس اللحظة.");
-    addSystemMsg("انضم " + name + " إلى الغرفة " + roomCode + ".");
+    say(fsmTf("mtg.s_welcome", "أهلًا بك، " + esc(name) + ". أنت داخل الغرفة " + esc(roomCode) + " وجاري ربطك بها عبر الأجهزة — شارة «المزامنة» فوق تتحول إلى متصلة أول ما يكتمل الربط. أي شخص يفتح الرابط نفسه من موبايله أو كمبيوتره ويدخل بنفس الرمز " + esc(roomCode) + " يدخل هذه الغرفة نفسها، يظهر اسمه بقائمة المشاركين فورًا، وترون شاشات بعضكم وتسمعون بعضكم. اضغط «شارك شاشتك» أو «الكاميرا» أو «المايك» وكلها تصل إلى البقية في اللحظة نفسها.", { name: esc(name), code: esc(roomCode) }));
+    addSystemMsg(fsmTf("mtg.sysJoined", "انضم " + name + " إلى الغرفة " + roomCode + ".", { name: name, code: roomCode }));
     fsmHook("room-enter", { projectId: activeProjectId }); // FS-BATCH2: Workspace shows the room's project chip + files
   }
   function tickTimer(){
@@ -4086,20 +4162,22 @@
     var mb = $("meHostBadge");
     if (mb) mb.classList.toggle("hidden", !isHost);
     var hs = $("hostState");
-    if (hs) hs.textContent = isHost ? "المضيف — متصل من هذا الجهاز" : "متصل من هذا الجهاز";
+    if (hs) hs.textContent = isHost ? fsmT("mtg.hostState", "المضيف — متصل من هذا الجهاز") : fsmT("ppl.connected", "متصل من هذا الجهاز");
+    var hnh = $("hostNotHost"); if (hnh) hnh.classList.toggle("hidden", isHost);
   }
   function sendHostCmd(cmd, to){
-    if (!isHost){ say("هذه الصلاحية للمضيف فقط."); return; }
+    if (!isHost){ say(fsmT("mtg.hostOnly", "هذه الصلاحية للمضيف فقط.")); return; }
     wsSend({ type: "host-cmd", cmd: cmd, to: to || undefined });
   }
   function renderWaitingList(){
     var list = $("waitingList"); if (!list) return;
     var ids = Object.keys(waitingList);
     var wc = $("waitingCount"); if (wc) wc.textContent = String(ids.length);
+    var htc = $("hostTabCount"); if (htc){ htc.textContent = String(ids.length); htc.classList.toggle("hidden", !ids.length); }
     list.innerHTML = "";
     if (!ids.length){
       var p = document.createElement("p"); p.className = "hint";
-      p.textContent = "لا يوجد أحد بانتظار الدخول حاليًا.";
+      p.textContent = fsmT("host.waitEmpty", "لا يوجد أحد بانتظار الدخول حاليًا.");
       list.appendChild(p);
       return;
     }
@@ -4153,7 +4231,7 @@
     hideWaitingView();
     selfEntryBellPlayed = true; // FS-BELLFIX: this ring IS the self-entry chime — 'joined' must not ring a second one
     playBell("join");
-    showToast("وافق المضيف على دخولك — أهلًا بيك في الغرفة");
+    showToast(fsmT("mtg.t_admitted", "وافق المضيف على دخولك — أهلًا بك في الغرفة"));
     enterRoom(user.name, user.email, roomCode, { skipSync: true });
     loadIceConfig().then(function(){ pushMyStreamsToAll(); });
   }
@@ -4209,7 +4287,9 @@
     clearRemoteMedia();
     if (stageCard) stageCard.classList.remove("theatre");
     if (timerInt) clearInterval(timerInt); t0 = null; $("timer").textContent = "00:00";
-    $("partCount").textContent = "1";
+    var _pc2 = $("partCount"); if (_pc2) _pc2.textContent = "1";
+    var _tc3 = $("topCount"); if (_tc3) _tc3.textContent = "1/" + MAX_PARTICIPANTS;
+    closeSide(); clearChatUnread();
     if ($("peersList")) $("peersList").innerHTML = "";
     var wr = $("waitingRow"); if (wr) wr.style.display = "flex";
     setSyncStatus(false, "المزامنة: غير متصلة");
@@ -4323,19 +4403,19 @@
 
   /* ---------- screen share ---------- */
   function startShare(){
-    if (isCompanion){ say("النافذة المرافقة للمشاهدة فقط — شارك شاشتك من النافذة الرئيسية للاجتماع."); return; }
+    if (isCompanion){ say(fsmT("mtg.s_companionView", "النافذة المرافقة للمشاهدة فقط — شارك شاشتك من النافذة الرئيسية للاجتماع.")); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
       failAlert("share", "مشاركة الشاشة غير متاحة بهاي النافذة",
         "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر مشاركة الشاشة أصلًا (getDisplayMedia غير موجودة) — ولهذا ما ظهر أي طلب إذن. مشاركة الشاشة تشتغل بس من متصفح Chrome أو Edge على الكمبيوتر بنافذة كاملة: افتح رابط الأداة هناك واضغط الزر مرة ثانية.");
       return;
     }
-    say("جاري طلب إذن مشاركة الشاشة… اختار الشاشة أو النافذة من نافذة المتصفح اللي تظهر هسه.");
-    $("shareBtnLabel").textContent = "جاري الطلب…";
+    say(fsmT("mtg.s_shareReq", "جاري طلب إذن مشاركة الشاشة… اختر الشاشة أو النافذة من نافذة المتصفح التي تظهر الآن."));
+    $("shareBtnLabel").textContent = fsmT("tb.shareReq", "جاري الطلب…");
     var req;
     try { req = navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); }
     catch(err){
-      $("shareBtnLabel").textContent = "شارك شاشتك";
+      $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
       mediaFail("share", "مشاركة الشاشة", err);
       return;
     }
@@ -4343,18 +4423,18 @@
       shareStream = stream;
       shareVideo.srcObject = stream;
       var p = shareVideo.play(); if (p && p.catch) p.catch(function(){});
-      $("shareBtnLabel").textContent = "إيقاف المشاركة";
+      $("shareBtnLabel").textContent = fsmT("tb.shareStop", "إيقاف المشاركة");
       $("shareBtn").classList.add("active");
       $("hostState").textContent = "يشارك شاشته الآن";
       updateMediaState();
       broadcastLocalStream(stream, "share");
       announcePresence();
       showTag("أنت مباشر — مشاركة الشاشة تعمل");
-      say("<strong>أنت مباشر الآن — تشارك شاشتك فعليًا،</strong> وشاشتك توصل هسه لكل من داخل بنفس الغرفة من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة حتى تأشّر عندهم بنفس المكان.");
+      say(fsmT("mtg.s_shareLive", "أنت مباشر الآن — تشارك شاشتك فعليًا، وشاشتك تصل الآن لكل من في الغرفة نفسها من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة حتى تأشّر عندهم في المكان نفسه."));
       var track = stream.getVideoTracks()[0];
       if (track) track.addEventListener("ended", stopShare);
     }).catch(function(err){
-      $("shareBtnLabel").textContent = "شارك شاشتك";
+      $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
       mediaFail("share", "مشاركة الشاشة", err);
     });
   }
@@ -4362,7 +4442,7 @@
     stopBroadcastStream("share");
     if (shareStream){ shareStream.getTracks().forEach(function(t){ t.stop(); }); shareStream = null; }
     shareVideo.srcObject = null;
-    $("shareBtnLabel").textContent = "شارك شاشتك";
+    $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
     $("shareBtn").classList.remove("active");
     $("hostState").textContent = "متصل من هذا الجهاز";
     updateMediaState();
@@ -4374,7 +4454,7 @@
     if (shareWaitPeer){
       wantLog["share|" + shareWaitPeer] = { n: 0, at: 0 };
       roomSend({ type: "want", kind: "share", to: shareWaitPeer });
-      say("طلبنا من زميلك إعادة إرسال شاشته — إذا ما وصلت خلال ثوانٍ، خليه يوقف المشاركة ويعيد تشغيلها.");
+      say(fsmT("mtg.s_shareAsk", "طلبنا من زميلك إعادة إرسال شاشته — إذا لم تصل خلال ثوانٍ، اطلب منه إيقاف المشاركة وإعادة تشغيلها."));
     }
   });
   /* Copy helpers for the alone-in-room invite card. */
@@ -4394,13 +4474,15 @@
       navigator.clipboard.writeText(text).then(done).catch(fallback);
     } else fallback();
   }
-  $("copyCodeBtn").addEventListener("click", function(){ copyText(roomCode, "تم نسخ الرمز"); });
+  $("copyCodeBtn").addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
+  var _ctb = $("copyTopCodeBtn"); if (_ctb) _ctb.addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
+  var _ecb = $("emptyCopyBtn"); if (_ecb) _ecb.addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
   /* Copy the current page link with this room in it (?room=…), so the
      colleague opens the exact same room straight from the link. */
   $("copyLinkBtn").addEventListener("click", function(){
     var qsL = new URLSearchParams(window.location.search || "");
     qsL.set("room", roomCode);
-    copyText(window.location.origin + window.location.pathname + "?" + qsL.toString(), "تم نسخ رابط الغرفة");
+    copyText(window.location.origin + window.location.pathname + "?" + qsL.toString(), fsmT("mtg.linkCopied", "تم نسخ رابط الغرفة"));
   });
   /* Zoom-style rest: the toolbar fades back when the mouse rests and wakes
      on any movement — it never becomes unreachable, hover restores it. */
@@ -4410,7 +4492,7 @@
     if (!tb) return;
     tb.classList.remove("idle");
     if (toolbarIdleT) clearTimeout(toolbarIdleT);
-    toolbarIdleT = setTimeout(function(){ if (!pointerOn && !drawOn) tb.classList.add("idle"); }, 4000);
+    toolbarIdleT = setTimeout(function(){ if (!pointerOn && !drawOn) tb.classList.add("idle"); }, 3000);
   }
   document.addEventListener("mousemove", function(){ if (roomCode) wakeToolbar(); });
   document.addEventListener("touchstart", function(){ if (roomCode) wakeToolbar(); }, { passive: true });
@@ -4432,7 +4514,7 @@
   $("zoomFitBtn").addEventListener("click", function(){
     stageZoom = 1; applyZoom();
     stage.scrollTop = 0; stage.scrollLeft = 0;
-    say("رجعت الشاشة لحجم الملاءمة الكامل (100%).");
+    say(fsmT("mtg.s_zoomFit", "رجعت الشاشة لحجم الملاءمة الكامل (100%)."));
   });
   $("zoomFsBtn").addEventListener("click", function(){
     if (!stageCard) return;
@@ -4443,10 +4525,10 @@
     try {
       var req = stageCard.requestFullscreen ? stageCard.requestFullscreen() : null;
       if (req && req.catch) req.catch(function(){
-        say("<strong>المتصفح منع ملء الشاشة.</strong> جرّب من نافذة متصفح كاملة، أو استخدم زر «مسرح» — يكبّر المسرح لملء النافذة بدون إذن خاص.");
+        say(fsmT("mtg.s_fsBlocked", "المتصفح منع ملء الشاشة. جرّب من نافذة متصفح كاملة، أو استخدم زر «مسرح» — يكبّر المسرح لملء النافذة دون إذن خاص."));
       });
     } catch(e){
-      say("<strong>ملء الشاشة غير متاح بهاي النافذة.</strong> استخدم زر «مسرح» بدلًا منه — يكبّر المسرح لملء النافذة.");
+      say(fsmT("mtg.s_fsUnavailable", "ملء الشاشة غير متاح في هذه النافذة. استخدم زر «مسرح» بدلًا منه — يكبّر المسرح لملء النافذة."));
     }
   });
   function setTheatre(on){
@@ -4458,7 +4540,7 @@
     if (xl) xl.textContent = on ? "تصغير" : "تكبير الشاشة";
     var xb2 = $("expandStageBtn");
     if (xb2) xb2.setAttribute("aria-label", on ? "تصغير الشاشة" : "تكبير الشاشة");
-    if (on) say("وضع المسرح: المسرح يملأ النافذة كلها — اضغط «خروج من المسرح» أو نقرة مزدوجة على الشاشة للرجوع.");
+    if (on) say(fsmT("mtg.s_theatreOn", "وضع المسرح: المسرح يملأ النافذة كلها — اضغط «خروج من المسرح» أو انقر نقرة مزدوجة على الشاشة للرجوع."));
   }
   $("zoomTheatreBtn").addEventListener("click", function(){
     setTheatre(!stageCard.classList.contains("theatre"));
@@ -4471,7 +4553,7 @@
     setTheatre(!stageCard.classList.contains("theatre"));
   });
   document.addEventListener("fullscreenchange", function(){
-    if (!document.fullscreenElement) say("خرجت من ملء الشاشة.");
+    if (!document.fullscreenElement) say(fsmT("mtg.s_fsExit", "خرجت من ملء الشاشة."));
   });
 
   /* ---------- FS-ZOOM-2026-12-02: presenter panel wiring ----------
@@ -4488,7 +4570,7 @@
      window (drag its corner / maximise). */
   function openPopout(){
     if (!roomCode){
-      say("ادخل الغرفة أولًا، وبعدها افتح النافذة المرافقة.");
+      say(fsmT("mtg.s_popoutFirst", "ادخل الغرفة أولًا، وبعدها افتح النافذة المرافقة."));
       return;
     }
     var url = window.location.pathname + "?room=" + encodeURIComponent(roomCode) + "&popout=1";
@@ -4496,12 +4578,12 @@
     try { w = window.open(url, "tfs-companion-" + roomCode, "width=420,height=640,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=no"); } catch(e){ w = null; }
     if (!w || w.closed){
       var msg = "المتصفح منع النافذة المنبثقة — اسمح بالنوافذ المنبثقة لهذا الموقع من أيقونة القفل بجنب شريط العنوان، وبعدها اضغط «نافذة عائمة» مرة ثانية.";
-      say("<strong>ما انفتحت النافذة المرافقة.</strong> " + msg);
+      say(fsmTf("mtg.s_popoutFail", "لم تنفتح النافذة المرافقة. " + msg, { msg: msg }));
       var st = $("presenterStatus"); if (st) st.textContent = msg;
       return;
     }
     try { if (w.focus) w.focus(); } catch(e){}
-    say("انفتحت النافذة المرافقة — ترافقك بين التبويبات: شاشتك ومؤشرات زملائك ظاهرة فيها، وتكدر تكبّرها وتصغّرها مثل أي نافذة.");
+    say(fsmT("mtg.s_popoutOpen", "انفتحت النافذة المرافقة — ترافقك بين التبويبات: شاشتك ومؤشرات زملائك ظاهرة فيها، وتستطيع تكبيرها وتصغيرها مثل أي نافذة."));
   }
   $("presenterPopoutBtn").addEventListener("click", openPopout);
   $("popoutBtn").addEventListener("click", openPopout);
@@ -4518,7 +4600,7 @@
     var st = $("presenterStatus");
     function pipFail(msg){
       if (st) st.textContent = msg;
-      say("<strong>النافذة العائمة ما اشتغلت.</strong> " + msg);
+      say(fsmTf("mtg.s_popoutFail2", "النافذة العائمة لم تعمل. " + msg, { msg: msg }));
     }
     if (!v || !shareStream){
       pipFail("ما فيه مشاركة شاشة شغالة الآن.");
@@ -4572,41 +4654,41 @@
     stopBroadcastStream("cam");
     if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; }
     camVideo.srcObject = null;
-    $("camBtnLabel").textContent = "الكاميرا"; $("camBtn").classList.remove("active"); $("camBtn").classList.add("off");
+    $("camBtnLabel").textContent = fsmT("tb.cam", "الكاميرا"); $("camBtn").classList.remove("active"); $("camBtn").classList.add("off");
     updateMediaState();
     announcePresence();
-    say("انطفأت الكاميرا.");
+    say(fsmT("mtg.s_camOff", "انطفأت الكاميرا."));
   }
   function startCamera(){
-    if (isCompanion){ say("النافذة المرافقة للمشاهدة فقط — شغّل الكاميرا من النافذة الرئيسية للاجتماع."); return; }
+    if (isCompanion){ say(fsmT("mtg.s_companionCam", "النافذة المرافقة للمشاهدة فقط — شغّل الكاميرا من النافذة الرئيسية للاجتماع.")); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       failAlert("cam", "الكاميرا غير متاحة بهاي النافذة",
         "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر الوصول للكاميرا أصلًا — ولهذا ما ظهر أي طلب إذن. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة، واسمح بالكاميرا من أيقونة القفل بجنب شريط العنوان، وبعدها اضغط الزر مرة ثانية.");
       return;
     }
-    say("جاري طلب إذن الكاميرا… إذا ظهرت نافذة سماح اضغط «سماح / Allow».");
-    $("camBtnLabel").textContent = "جاري الطلب…";
+    say(fsmT("mtg.s_camReq", "جاري طلب إذن الكاميرا… إذا ظهرت نافذة سماح اضغط «سماح / Allow»."));
+    $("camBtnLabel").textContent = fsmT("tb.camReq", "جاري الطلب…");
     var req;
     try { req = navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
     catch(err){
-      $("camBtnLabel").textContent = "الكاميرا";
+      $("camBtnLabel").textContent = fsmT("tb.cam", "الكاميرا");
       mediaFail("cam", "الكاميرا", err);
       return;
     }
     Promise.resolve(req).then(function(stream){
       camStream = stream; camVideo.srcObject = stream;
       var p = camVideo.play(); if (p && p.catch) p.catch(function(){});
-      $("camBtnLabel").textContent = "إيقاف الكاميرا"; $("camBtn").classList.add("active"); $("camBtn").classList.remove("off");
+      $("camBtnLabel").textContent = fsmT("tb.camStop", "إيقاف الكاميرا"); $("camBtn").classList.add("active"); $("camBtn").classList.remove("off");
       updateMediaState();
       broadcastLocalStream(stream, "cam");
       announcePresence();
       showTag("أنت مباشر — الكاميرا تعمل");
-      say("<strong>أنت مباشر الآن — الكاميرا شغالة،</strong> وصورتك توصل هسه لكل من داخل بنفس الغرفة من أي جهاز، وتظهر صورتك هنا على جهازك بنفس الوقت.");
+      say(fsmT("mtg.s_camLive", "أنت مباشر الآن — الكاميرا تعمل، وصورتك تصل الآن لكل من في الغرفة نفسها من أي جهاز، وتظهر صورتك هنا على جهازك في الوقت نفسه."));
       var track = stream.getVideoTracks()[0];
       if (track) track.addEventListener("ended", stopCamera);
     }).catch(function(err){
-      $("camBtnLabel").textContent = "الكاميرا";
+      $("camBtnLabel").textContent = fsmT("tb.cam", "الكاميرا");
       mediaFail("cam", "الكاميرا", err);
     });
   }
@@ -4621,14 +4703,14 @@
     stopLocalLevel();
     updateMicButton();
     sendMicState();
-    say("المايك مطفي.");
+    say(fsmT("mtg.s_micOff", "المايك مغلق."));
   }
   function applyMicTrackState(){
     if (micStream) micStream.getAudioTracks().forEach(function(t){ t.enabled = !(micMuted || hostMuted); });
   }
   function updateMicButton(){
     var on = micOn, muted = micMuted || hostMuted;
-    $("micBtnLabel").textContent = !on ? "المايك" : (muted ? "فك الكتم" : "كتم المايك");
+    $("micBtnLabel").textContent = !on ? fsmT("tb.mic", "المايك") : (muted ? fsmT("tb.micUnmute", "فك الكتم") : fsmT("tb.micMute", "كتم المايك"));
     $("micBtn").classList.toggle("active", on && !muted);
     $("micBtn").classList.toggle("off", !on || muted);
   }
@@ -4639,12 +4721,12 @@
   }
   function toggleMicMute(){
     if (!micStream){ startMic(false, false); return; }
-    if (hostMuted){ say("المضيف كتم مايكك — اضغط «فك الكتم» وسنخبر المضيف أنك فككت الكتم."); hostMuted = false; }
+    if (hostMuted){ say(fsmT("mtg.s_hostMutedMe2", "المضيف كتم مايكك — اضغط «فك الكتم» وسنخبر المضيف أنك فككت الكتم.")); hostMuted = false; }
     micMuted = !micMuted;
     applyMicTrackState();
     updateMicButton();
     sendMicState();
-    say(micMuted ? "مايكك مكتوم — الفريق ما يسمعك. اضغط «فك الكتم» حتى يسمعوك." : "المايك مفتوح — صوتك يوصل للفريق.");
+    say(micMuted ? fsmT("mtg.s_micMuted", "مايكك مكتوم — الفريق لا يسمعك. اضغط «فك الكتم» حتى يسمعوك.") : fsmT("mtg.s_micOpen", "المايك مفتوح — صوتك يصل إلى الفريق."));
   }
   function applyHostMute(muted){
     hostMuted = !!muted;
@@ -4652,7 +4734,7 @@
     applyMicTrackState();
     updateMicButton();
     sendMicState();
-    if (hostMuted){ showToast("المضيف كتم مايكك", "waiting"); say("<strong>المضيف كتم مايكك.</strong> اضغط «فك الكتم» إذا أردت التكلم."); }
+    if (hostMuted){ showToast(fsmT("mtg.t_hostMutedMe", "المضيف كتم مايكك"), "waiting"); say(fsmT("mtg.s_hostMutedMe", "المضيف كتم مايكك. اضغط «فك الكتم» إذا أردت التكلم.")); }
   }
   /* Mic level: AnalyserNode on my own mic. The bar shows I am live; if I
      speak while muted, the "you are muted" warning appears. */
@@ -4679,7 +4761,7 @@
         if (warn) warn.classList.toggle("hidden", !(mutedNow && level > 0.22));
         if (mutedNow && level > 0.22 && Date.now() - lastMutedWarnAt > 8000){
           lastMutedWarnAt = Date.now();
-          showToast("مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»", "waiting");
+          showToast(fsmT("mtg.t_micWarn", "المايك مغلق وأنت تتكلم — اضغط «فك الكتم»"), "waiting");
         }
       }, 200);
     } catch (e) { localAnalyser = null; }
@@ -4724,14 +4806,14 @@
      stream stays alive, so unmuting is instant. silent=true suppresses
      the blocking error dialog (used for the automatic entry attempt). */
   function startMic(mutedOnStart, silent){
-    if (isCompanion){ say("النافذة المرافقة للمشاهدة فقط — شغّل المايك من النافذة الرئيسية للاجتماع."); return; }
+    if (isCompanion){ say(fsmT("mtg.s_companionMic", "النافذة المرافقة للمشاهدة فقط — شغّل المايك من النافذة الرئيسية للاجتماع.")); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       if (!silent) failAlert("mic", "المايك غير متاح بهاي النافذة",
         "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر الوصول للمايك أصلًا — ولهذا ما ظهر أي طلب إذن. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة واسمح بالمايك من أيقونة القفل، وبعدها حاول مرة ثانية.");
       return;
     }
-    say("جاري طلب إذن المايك… إذا ظهرت نافذة سماح اضغط «سماح / Allow».");
+    say(fsmT("mtg.s_micReq", "جاري طلب إذن المايك… إذا ظهرت نافذة سماح اضغط «سماح / Allow»."));
     var req;
     try { req = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch(err){ if (!silent) mediaFail("mic", "المايك", err); return; }
@@ -4744,11 +4826,11 @@
       broadcastLocalStream(stream, "mic");
       sendMicState();
       say(micMuted
-        ? "<strong>المايك شغال لكنه مكتوم افتراضيًا.</strong> اضغط «فك الكتم» حتى يسمعك الفريق — وشريط مستوى المايك تحت يبين لك أن مايكك حي."
-        : "<strong>المايك شغال.</strong> صوتك يوصل هسه لكل من داخل بنفس الغرفة من أي جهاز عبر نفس اتصال الغرفة.");
+        ? fsmT("mtg.s_micLiveMuted", "المايك يعمل لكنه مكتوم افتراضيًا. اضغط «فك الكتم» حتى يسمعك الفريق — وشريط مستوى المايك أدناه يبين لك أن مايكك حي.")
+        : fsmT("mtg.s_micLive", "المايك يعمل. صوتك يصل الآن لكل من في الغرفة نفسها من أي جهاز عبر اتصال الغرفة نفسه."));
     }).catch(function(err){
       if (!silent) mediaFail("mic", "المايك", err);
-      else say("المايك مطفي — اضغط زر «المايك» لتشغيله متى أردت.");
+      else say(fsmT("mtg.s_micOffHint", "المايك مغلق — اضغط زر «المايك» لتشغيله متى أردت."));
     });
   }
   $("micBtn").addEventListener("click", function(){ micOn ? toggleMicMute() : startMic(false, false); });
@@ -4759,10 +4841,10 @@
     $("ptrBtn").classList.toggle("active-gold", on);
     $("ptrBtn").setAttribute("aria-pressed", on ? "true" : "false");
     stage.classList.toggle("hide-cursor", on);
-    coordChip.classList.toggle("show", on);
+    if (coordChip) coordChip.classList.toggle("show", on);
     if (!on) myPtr.classList.remove("show");
-    say(on ? "<strong>المؤشر المباشر مفعّل.</strong> مؤشرك يظهر باسم «" + esc(user.name || "أنت") + "» — حرّك فوق الشاشة واضغط أي مكان حتى تسوي وميض تنبيه عند الطرف الثاني."
-           : "المؤشر المباشر مطفي.");
+    say(on ? fsmTf("mtg.s_ptrOn", "المؤشر المباشر مفعّل. مؤشرك يظهر باسم «" + esc(user.name || "أنت") + "» — حرّك فوق الشاشة واضغط أي مكان حتى تُظهر وميض تنبيه عند الطرف الآخر.", { name: esc(user.name || "أنت") })
+           : fsmT("mtg.s_ptrOff", "المؤشر المباشر مغلق."));
   }
   $("ptrBtn").addEventListener("click", function(){ setPointer(!pointerOn); });
 
@@ -4772,7 +4854,7 @@
     if (pointerOn && onStage){
       myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
       myPtr.classList.add("show");
-      coordChip.textContent = "x: " + pos.nx.toFixed(3) + " · y: " + pos.ny.toFixed(3);
+      if (coordChip) coordChip.textContent = "x: " + pos.nx.toFixed(3) + " · y: " + pos.ny.toFixed(3);
       var now = Date.now();
       if (now - lastPtrSent > 45){
         lastPtrSent = now;
@@ -4853,44 +4935,18 @@
     $("drawBtn").classList.toggle("active-gold", drawOn);
     $("drawBtn").setAttribute("aria-pressed", drawOn ? "true" : "false");
     if (drawOn && pointerOn) setPointer(false);
-    say(drawOn ? "<strong>وضع الرسم مفعّل.</strong> اسحب فوق الشاشة حتى ترسم خطوط توضيحية." : "وضع الرسم مطفي.");
+    say(drawOn ? fsmT("mtg.s_drawOn", "وضع الرسم مفعّل. اسحب فوق الشاشة حتى ترسم خطوطًا توضيحية.") : fsmT("mtg.s_drawOff", "وضع الرسم مغلق."));
   });
   $("clearBtn").addEventListener("click", function(){
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     roomSend({ type: "draw-clear", mid: clientId + "-clear-" + Date.now() });
-    say("انمسح الرسم من على الشاشة — عندك وعند زملائك.");
+    say(fsmT("mtg.s_drawCleared", "تم مسح الرسم من الشاشة — عندك وعند زملائك."));
   });
 
-  /* ---------- simulate teammate pointer ---------- */
-  function simulateMate(){
-    if (simRunning) return;
-    simRunning = true;
-    var path = [
-      {x:.18, y:.30, wait:500}, {x:.45, y:.22, wait:1100, ping:true},
-      {x:.68, y:.48, wait:1100}, {x:.52, y:.68, wait:1000, ping:true},
-      {x:.30, y:.55, wait:1100}, {x:.78, y:.28, wait:1000, ping:true},
-      {x:.50, y:.45, wait:900}
-    ];
-    matePtr.style.transition = "left 1s ease, top 1s ease";
-    matePtr.style.left = (path[0].x*100) + "%"; matePtr.style.top = (path[0].y*100) + "%";
-    matePtr.classList.add("show");
-    showTag("محاكاة: هكذا يظهر مؤشر زميلك");
-    say("<strong>محاكاة محلية فقط:</strong> المؤشر الأزرق يعرض شكل مؤشر زميل — هاي تجربة توضيحية داخل صفحتك، مو زميل حقيقي. مؤشر زميل حقيقي يصلك عبر قناة الغرفة (خادم الشركة) ويظهر باسمه ولونه.");
-    var i = 0;
-    function step(){
-      if (i >= path.length){
-        setTimeout(function(){ matePtr.classList.remove("show"); simRunning = false; }, 700);
-        return;
-      }
-      var p = path[i++];
-      matePtr.style.left = (p.x*100) + "%"; matePtr.style.top = (p.y*100) + "%";
-      if (p.ping) setTimeout(function(){ spawnPing(p.x, p.y, "blue"); }, 850);
-      setTimeout(step, p.wait);
-    }
-    setTimeout(step, 350);
-  }
-  $("simBtn").addEventListener("click", simulateMate);
-  $("emptySimBtn").addEventListener("click", simulateMate);
+  /* FS-UI3-STEP4: the teammate-pointer simulation demo (simBtn /
+     emptySimBtn) was removed from the user-facing UI; simulateMate()
+     went with it. A real colleague's pointer arrives over the room
+     channel and shows with their name and colour. */
 
   /* ---------- remote control (REAL, in-browser, over the room channel) ----------
      The requester asks one colleague; the colleague approves/denies in the
@@ -4905,18 +4961,18 @@
     return ids[0] || "";
   }
   $("ctrlBtn").addEventListener("click", function(){
-    if (controlActive){ say("أنت تتحكم أصلًا — مؤشرك يظهر عند زميلك بعلامة «يتحكم». أوقفه من زر «إيقاف التحكم فورًا»."); return; }
+    if (controlActive){ say(fsmT("mtg.s_ctrlAlready", "أنت تتحكم أصلًا — مؤشرك يظهر عند زميلك بعلامة «يتحكم». أوقفه من زر «إيقاف التحكم فورًا».")); return; }
     var target = firstPeerId();
-    if (!target){ say("لا يوجد مشارك آخر في الغرفة بعد — ادعُ زميلك بنفس الرمز أولًا."); return; }
+    if (!target){ say(fsmT("mtg.s_ctrlNoPeer", "لا يوجد مشارك آخر في الغرفة بعد — ادعُ زميلك بنفس الرمز أولًا.")); return; }
     controlTarget = target;
     roomSend({ type: "control-request", to: target });
-    say("أرسلت طلب تحكم إلى " + esc((peers[target] && peers[target].name) || "زميلك") + " — بانتظار موافقته من نافذة التأكيد عنده.");
+    say(fsmTf("mtg.s_ctrlSent", "أرسلت طلب تحكم إلى " + esc((peers[target] && peers[target].name) || "زميلك") + " — بانتظار موافقته من نافذة التأكيد عنده.", { name: esc((peers[target] && peers[target].name) || "زميلك") }));
   });
   $("denyBtn").addEventListener("click", function(){
     $("dialogBack").classList.remove("show");
     if (controlRequestFrom) roomSend({ type: "control-response", approved: false, to: controlRequestFrom });
     controlRequestFrom = "";
-    say("انرفض طلب التحكم. المؤشر المباشر والرسم يشتغلون بدون أي صلاحية تحكم — آمن وكافٍ لأغلب الشغل.");
+    say(fsmT("mtg.s_ctrlDenied", "انرفض طلب التحكم. المؤشر المباشر والرسم يعملان دون أي صلاحية تحكم — آمن وكافٍ لأغلب العمل."));
   });
   $("grantBtn").addEventListener("click", function(){
     $("dialogBack").classList.remove("show");
@@ -4930,7 +4986,7 @@
     $("revokeBtn").disabled = false;
     renderPeers();
     showTag("تم منح التحكم — مؤشر زميلك مسيطر الآن");
-    say("<strong>انمنح التحكم.</strong> زميلك يقدر يأشّر وينقّر داخل المتصفح فقط — ماوس نظام التشغيل ما يتحرك، وهذا يحتاج تطبيق سطح مكتب (مرحلة ثانية).");
+    say(fsmT("mtg.s_ctrlGrantedPeer", "انمنح التحكم. زميلك يستطيع أن يأشّر وينقّر داخل المتصفح فقط — ماوس نظام التشغيل لا يتحرك، وهذا يحتاج تطبيق سطح مكتب (مرحلة ثانية)."));
   });
   $("revokeBtn").addEventListener("click", function(){
     if (controlGrantedTo) roomSend({ type: "control-stop", to: controlGrantedTo });
@@ -4943,17 +4999,17 @@
     ps.textContent = "التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.";
     $("revokeBtn").disabled = true;
     renderPeers();
-    say("انوقف التحكم فورًا ورجعت السيطرة الكاملة إلك.");
+    say(fsmT("mtg.s_ctrlStopped", "توقف التحكم فورًا وعادت السيطرة الكاملة إليك."));
   });
 
   /* ---------- end / leave ---------- */
   function stopAllMedia(){
     stopShare();
-    if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; camVideo.srcObject = null; $("camBtnLabel").textContent = "الكاميرا"; $("camBtn").classList.remove("active"); $("camBtn").classList.add("off"); }
+    if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; camVideo.srcObject = null; $("camBtnLabel").textContent = fsmT("tb.cam", "الكاميرا"); $("camBtn").classList.remove("active"); $("camBtn").classList.add("off"); }
     if (micStream){ micStream.getTracks().forEach(function(t){ t.stop(); }); micStream = null; }
-    micOn = false; $("micBtnLabel").textContent = "المايك"; $("micBtn").classList.remove("active"); $("micBtn").classList.add("off");
+    micOn = false; $("micBtnLabel").textContent = fsmT("tb.mic", "المايك"); $("micBtn").classList.remove("active"); $("micBtn").classList.add("off");
     handRaised = false;
-    var _hb = $("handBtn"); if (_hb){ _hb.classList.remove("active-gold"); _hb.setAttribute("aria-pressed", "false"); var _hl = $("handBtnLabel"); if (_hl) _hl.textContent = "رفع اليد"; }
+    var _hb = $("handBtn"); if (_hb){ _hb.classList.remove("active-gold"); _hb.setAttribute("aria-pressed", "false"); var _hl = $("handBtnLabel"); if (_hl) _hl.textContent = fsmT("tb.hand", "رفع اليد"); }
     if (pointerOn) setPointer(false);
     if (drawOn){ drawOn = false; canvas.classList.remove("on"); $("drawBtn").classList.remove("active-gold"); }
     if (controlGranted || controlActive) $("revokeBtn").click();
@@ -4967,18 +5023,30 @@
   }
   $("endBtn").addEventListener("click", function(){
     leaveRoom();
-    $("createRoomBtn").textContent = "+ إنشاء غرفة جديدة برمز خاص";
+    $("createRoomBtn").textContent = fsmT("entry.create", "+ إنشاء غرفة جديدة برمز خاص");
   });
+
+  /* ---------- FS-UI3-STEP4: side panel tabs + toolbar panel buttons ---------- */
+  ["people", "chat", "files", "host"].forEach(function(n){
+    var tb = $("sideTab-" + n);
+    if (tb) tb.addEventListener("click", function(){ openSideTab(n); });
+  });
+  var _scb = $("sideCloseBtn"); if (_scb) _scb.addEventListener("click", closeSide);
+  var _pplB = $("peopleBtn"); if (_pplB) _pplB.addEventListener("click", function(){ openSideTab("people"); });
+  var _chB = $("chatBtn"); if (_chB) _chB.addEventListener("click", function(){ openSideTab("chat"); });
+  var _flB = $("filesBtn"); if (_flB) _flB.addEventListener("click", function(){ openSideTab("files"); });
+  var _hoB = $("hostBtn"); if (_hoB) _hoB.addEventListener("click", function(){ openSideTab("host"); });
+  var _rxB = $("reactBtn"); if (_rxB) _rxB.addEventListener("click", function(){ openSideTab("chat"); });
 
   /* ---------- FS-BATCH1 wiring: hand, reactions, bell, host controls ---------- */
   $("handBtn").addEventListener("click", function(){
     handRaised = !handRaised;
     $("handBtn").classList.toggle("active-gold", handRaised);
     $("handBtn").setAttribute("aria-pressed", handRaised ? "true" : "false");
-    $("handBtnLabel").textContent = handRaised ? "إنزال اليد" : "رفع اليد";
+    $("handBtnLabel").textContent = handRaised ? fsmT("tb.handDown", "إنزال اليد") : fsmT("tb.hand", "رفع اليد");
     roomSend({ type: "hand", raised: handRaised, at: Date.now() });
     announcePresence();
-    say(handRaised ? "رفعت يدك — المضيف والفريق يشوفونها أول القائمة." : "نزلت يدك.");
+    say(handRaised ? fsmT("mtg.s_handUp", "رفعت يدك — المضيف والفريق يرونها أول القائمة.") : fsmT("mtg.s_handDown", "نزلت يدك."));
   });
   document.querySelectorAll(".react-btn").forEach(function(btn){
     btn.addEventListener("click", function(){
@@ -4993,7 +5061,8 @@
       /* FS-BATCH2: the bell icon is an inline SVG in the HTML now; only
          the text label changes (textContent here used to wipe the SVG). */
       var l = $("bellBtnLabel");
-      if (l) l.textContent = soundsEnabled ? "الأصوات" : "الأصوات مكتومة";
+      if (l) l.textContent = soundsEnabled ? fsmT("top.bellOn", "الأصوات") : fsmT("top.bellOff", "الأصوات مكتومة");
+      b.setAttribute("title", fsmT("top.bellTitle", "صوت الجرس عند دخول/خروج شخص"));
       b.classList.toggle("muted", !soundsEnabled);
       b.setAttribute("aria-pressed", soundsEnabled ? "true" : "false");
     }
@@ -5002,15 +5071,15 @@
       soundsEnabled = !soundsEnabled;
       try { localStorage.setItem("tfs-sounds", soundsEnabled ? "on" : "off"); } catch (e) {}
       paint();
-      say(soundsEnabled ? "أصوات التنبيهات (الجرس) شغالة — تسمع دخول وخروج الزملاء." : "أصوات التنبيهات مكتومة — ما تسمع جرس الدخول والخروج.");
+      say(soundsEnabled ? fsmT("mtg.s_bellOn", "أصوات التنبيهات (الجرس) تعمل — تسمع دخول وخروج الزملاء.") : fsmT("mtg.s_bellOff", "أصوات التنبيهات مكتومة — لا تسمع جرس الدخول والخروج."));
     });
   })();
   $("muteAllBtn").addEventListener("click", function(){
     sendHostCmd("mute-all");
-    showToast("أرسلت أمر كتم الكل");
+    showToast(fsmT("mtg.t_muteAllSent", "أرسلت أمر كتم الكل"));
   });
   $("endAllBtn").addEventListener("click", function(){
-    if (!confirm("إنهاء الاجتماع للجميع؟ يخرج كل المشاركين وتنتهي الغرفة.")) return;
+    if (!confirm(fsmT("mtg.confirmEndAll", "إنهاء الاجتماع للجميع؟ يخرج كل المشاركين وتنتهي الغرفة."))) return;
     sendHostCmd("end-all");
   });
   $("peersList").addEventListener("click", function(ev){
@@ -5020,7 +5089,7 @@
     if (act === "mute") sendHostCmd("mute-one", id);
     if (act === "kick"){
       var nm = (peers[id] && peers[id].name) || "هذا المشارك";
-      if (!confirm("إخراج " + nm + " من الغرفة؟")) return;
+      if (!confirm(fsmTf("mtg.confirmKick", "إخراج " + nm + " من الغرفة؟", { name: nm }))) return;
       sendHostCmd("kick", id);
     }
   });
@@ -5087,11 +5156,15 @@
     var ec = document.querySelector(".entry-card");
     if (ec) ec.scrollIntoView({ behavior: "smooth", block: "center" });
     var nm = $("inName"); if (nm) nm.focus();
-    showToast("اكتب اسمك وإيميلك ثم اضغط «ادخل الاجتماع» — الاجتماع مربوط بالمشروع المختار.");
-    say("بدء اجتماع من مشروع: رمز الغرفة الجديدة <strong>" + esc(code) + "</strong> جاهز — أكمل اسمك وإيميلك واضغط «ادخل الاجتماع».");
+    showToast(fsmT("mtg.t_projectJoin", "اكتب اسمك وبريدك الإلكتروني ثم اضغط «ادخل الاجتماع» — الاجتماع مربوط بالمشروع المختار."));
+    say(fsmTf("mtg.s_projectMeeting", "بدء اجتماع من مشروع: رمز الغرفة الجديدة " + esc(code) + " جاهز — أكمل اسمك وبريدك الإلكتروني واضغط «ادخل الاجتماع».", { code: esc(code) }));
   }
   window.FSM = {
     setScreen: setScreen,
+    setSideTab: setSideTab,
+    openSideTab: openSideTab,
+    closeSide: closeSide,
+    updateEmptyState: updateEmptyState,
     showDashboard: showDashboard,
     showLanding: showLanding,
     logoutToLanding: logoutToLanding,

@@ -248,6 +248,8 @@
   <!-- ======= WAITING (FS-UI3-STEP3) — its own screen, not inside the room ======= -->
     <div class="waiting-view hidden" id="waitingView">
       <div class="waiting-card">
+        <img class="waiting-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="64" height="64" onerror="this.style.display='none'" />
+        <div class="wait-spin" aria-hidden="true"></div>
         <div class="big" id="waitingTitle" data-i18n="wait.title">بانتظار موافقة المضيف…</div>
         <p id="waitingText" data-i18n="wait.text">أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.</p>
         <p class="waiting-room">الغرفة: <b id="waitingRoomCode" dir="ltr">FS-000000</b></p>
@@ -260,19 +262,20 @@
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="topbar">
       <div class="room-id">
-        <img class="room-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="40" height="40" onerror="this.style.display='none'" />
-        <span class="room-name">غرفة اجتماع — فريق Future Shield</span>
-        <span class="room-code-chip" id="roomCodeChip">FS-000000</span>
-        <span class="room-project-chip hidden" id="roomProjectChip">المشروع: <b id="roomProjectName"></b> <button class="mini-btn" id="openProjectBtn" type="button">افتح المشروع</button></span>
+        <img class="room-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="32" height="32" onerror="this.style.display='none'" />
+        <span class="room-name" data-i18n="top.roomName">غرفة اجتماع</span>
+        <button class="room-code-chip" id="copyTopCodeBtn" type="button" data-i18n-title="top.copyCode" title="نسخ الرمز"><span id="roomCodeChip">FS-000000</span> <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.5A2 2 0 0 1 2.5 13V4.5A2 2 0 0 1 4.5 2.5H13a2 2 0 0 1 2 2V5"/></svg></button>
+        <span class="room-project-chip hidden" id="roomProjectChip"><span data-i18n="top.project">المشروع:</span> <b id="roomProjectName"></b> <button class="mini-btn" id="openProjectBtn" type="button" data-i18n="top.openProject">افتح المشروع</button></span>
+        <span class="count" id="topCount">1/10</span>
       </div>
       <div class="badges">
         <span class="user-chip"><span class="avatar" id="userAvatar">؟</span><span id="userChipName">ضيف</span></span>
-        <span class="badge live-badge hidden" id="liveBadge"><span class="dot rec"></span> مباشر · LIVE</span>
-        <span class="badge"><span class="dot idle" id="sessionDot"></span> مدة الجلسة <span class="timer" id="timer">00:00</span></span>
-        <span class="badge" id="syncBadge"><span class="sync-status" id="syncStatus"><span class="dot"></span><span id="syncStatusText">المزامنة: غير متصلة</span></span></span>
-        <span class="badge goldb">بدون حد زمني — Unlimited</span>
-        <button class="leave-btn" id="bellBtn" type="button" aria-pressed="true" title="صوت الجرس عند دخول/خروج شخص"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg> <span id="bellBtnLabel">الأصوات</span></button>
-        <button class="leave-btn" id="leaveBtn" type="button">خروج وتغيير الاسم</button>
+        <span class="badge live-badge hidden" id="liveBadge"><span class="dot rec"></span> <span data-i18n="top.live">مباشر</span></span>
+        <span class="badge timer-badge"><span class="dot idle" id="sessionDot"></span><span class="timer" id="timer">00:00</span></span>
+        <span class="badge sync-badge" id="syncBadge"><span class="sync-status" id="syncStatus"><span class="dot"></span><span id="syncStatusText">المزامنة: غير متصلة</span></span></span>
+        <span class="badge goldb" data-i18n="top.unlimited">دون حدّ زمني</span>
+        <button class="icon-btn bell-btn" id="bellBtn" type="button" aria-pressed="true" title="صوت الجرس عند دخول/خروج شخص"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9a5.5 5.5 0 0 1 11 0c0 5.2 1.8 6.6 1.8 6.6H4.7S6.5 14.2 6.5 9"/><path d="M10.3 19a2 2 0 0 0 3.4 0"/><g class="bell-arcs"><path d="M2.8 9.8c.5-1.7 1.4-3 2.7-3.9M21.2 9.8c-.5-1.7-1.4-3-2.7-3.9"/></g></svg><span id="bellBtnLabel" class="visually-hidden">الأصوات</span></button>
+        <button class="leave-btn red" id="leaveBtn" type="button" data-i18n="top.leave">مغادرة</button>
       </div>
     </div>
 
@@ -291,24 +294,24 @@
 
     <div class="alone-card" id="aloneCard">
       <div class="a-txt">
-        <strong>أنت وحدك في الغرفة الآن</strong>
-        <span>أرسل لزميلك رمز الغرفة أو رابطها — بالرمز يدخل من نفس الصفحة، وبالرابط يفتح الغرفة عنده مباشرة. أول ما يدخل يظهر هنا فورًا، وتشوفون كاميرات بعض وتشاركون الشاشات بنفس اللحظة.</span>
+        <strong data-i18n="alone.title">أنت وحدك في الغرفة الآن</strong>
+        <span data-i18n="alone.text">أرسل لزميلك رمز الغرفة أو رابطها — بالرمز يدخل من الصفحة نفسها، وبالرابط تفتح الغرفة عنده مباشرة. أول ما يدخل يظهر هنا فورًا.</span>
       </div>
       <div class="a-actions">
         <span class="room-code-chip" id="aloneCode">FS-000000</span>
-        <button class="mini-btn" id="copyCodeBtn" type="button">نسخ الرمز</button>
-        <button class="mini-btn" id="copyLinkBtn" type="button">نسخ رابط الغرفة</button>
+        <button class="mini-btn" id="copyCodeBtn" type="button" data-i18n="alone.copyCode">نسخ الرمز</button>
+        <button class="mini-btn" id="copyLinkBtn" type="button" data-i18n="alone.copyLink">نسخ رابط الغرفة</button>
         <span class="copy-ok" id="copyOk" aria-live="polite"></span>
       </div>
     </div>
 
-    <div class="layout">
+    <div class="layout" id="roomLayout">
       <div class="stage-card">
         <div class="media-alert" id="mediaAlert" role="alert">
           <div class="ma-body"><strong id="mediaAlertTitle"></strong><span id="mediaAlertText"></span></div>
           <div class="ma-actions">
-            <button class="mini-btn" id="mediaAlertRetry" type="button">حاول مرة ثانية</button>
-            <button class="mini-btn" id="mediaAlertClose" type="button">إغلاق التنبيه</button>
+            <button class="mini-btn" id="mediaAlertRetry" type="button" data-i18n="mtg.retry">حاول مرة ثانية</button>
+            <button class="mini-btn" id="mediaAlertClose" type="button" data-i18n="mtg.closeAlert">إغلاق التنبيه</button>
           </div>
         </div>
         <div class="stage" id="stage">
@@ -334,36 +337,38 @@
             <button class="zoom-btn" id="zoomOutBtn" type="button" aria-label="تصغير الشاشة">−</button>
             <span class="zoom-label" id="zoomLabel">100%</span>
             <button class="zoom-btn" id="zoomInBtn" type="button" aria-label="تكبير الشاشة">+</button>
-            <button class="zoom-btn wide" id="zoomFitBtn" type="button">ملاءمة</button>
-            <button class="zoom-btn wide" id="zoomFsBtn" type="button">⛶ ملء الشاشة</button>
-            <button class="zoom-btn wide" id="zoomTheatreBtn" type="button"><span id="theatreLabel">مسرح</span></button>
+            <button class="zoom-btn wide" id="zoomFitBtn" type="button" data-i18n="mtg.zoomFit">ملاءمة</button>
+            <button class="zoom-btn wide" id="zoomFsBtn" type="button" data-i18n="mtg.zoomFs">⛶ ملء الشاشة</button>
+            <button class="zoom-btn wide" id="zoomTheatreBtn" type="button"><span id="theatreLabel" data-i18n="mtg.theatre">مسرح</span></button>
           </div>
 
           <!-- FS-POPOUT-2026-12-02: obvious expand arrow for the viewer —
                always visible while a colleague shares; toggles theatre mode. -->
-          <button class="expand-btn" id="expandStageBtn" type="button" aria-label="تكبير الشاشة"><span aria-hidden="true">⤢</span> <span id="expandStageLabel">تكبير الشاشة</span></button>
-
-          <div class="coord-chip" id="coordChip">x: 0.000 · y: 0.000</div>
+          <button class="expand-btn" id="expandStageBtn" type="button" aria-label="تكبير الشاشة"><span aria-hidden="true">⤢</span> <span id="expandStageLabel" data-i18n="mtg.expand">تكبير الشاشة</span></button>
 
           <div class="stage-empty" id="stageEmpty">
-            <div class="big">شاشتك تظهر هنا — واضحة وبدون قصّ</div>
-            <p>اضغط «شارك شاشتك الآن» وراح يطلب المتصفح الإذن فورًا وتختار النافذة أو الشاشة الكاملة، أو اضغط «شغّل الكاميرا» حتى تشوف صورتك هنا. إذا المتصفح أو النافذة المدمجة منعت الإذن، يطلع لك تنبيه أحمر واضح فوق الشاشة بالسبب والحل.</p>
-            <div class="row">
-              <button class="pill-btn gold" id="emptyShareBtn" type="button">شارك شاشتك الآن</button>
-              <button class="pill-btn" id="emptyCamBtn" type="button">شغّل الكاميرا</button>
-              <button class="pill-btn" id="emptySimBtn" type="button">جرّب محاكاة مؤشر زميل</button>
+            <img class="empty-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="72" height="72" onerror="this.style.display='none'" />
+            <h1 data-i18n="mtg.emptyTitle">بانتظار مشاركة الشاشة</h1>
+            <p data-i18n="mtg.emptyText">شارك شاشتك أو شغّل كاميرتك ليبدأ الاجتماع — يرى الجميع ما تشاركه هنا بوضوح كامل وبدون قصّ.</p>
+            <div class="empty-avatars" id="emptyAvatars" aria-label="المشاركون في الغرفة"></div>
+            <div class="empty-who" id="emptyWho"></div>
+            <div class="code-row"><span class="code"><span data-i18n="mtg.codeLabel">رمز الغرفة:</span> <b id="emptyRoomCode">FS-000000</b></span><button class="copy" id="emptyCopyBtn" type="button" data-i18n="mtg.copyCode">نسخ الرمز</button></div>
+            <div class="actions">
+              <button class="pill-btn gold" id="emptyShareBtn" type="button" data-i18n="mtg.emptyShare">شارك شاشتك الآن</button>
+              <button class="pill-btn" id="emptyCamBtn" type="button" data-i18n="mtg.emptyCam">شغّل الكاميرا</button>
             </div>
+            <div class="hint" data-i18n="mtg.emptyHint">يمكنك مشاركة نافذة واحدة بدل الشاشة الكاملة من نافذة المتصفح.</div>
           </div>
 
           <div class="stage-empty" id="stageMine" style="display:none">
-            <div class="big">أنت تشارك شاشتك الآن</div>
-            <p>شاشتك تُبث مباشرة لكل من في الغرفة — معاينتها الصغيرة في الشريط تحت المسرح، وتختفي تمامًا من توقف المشاركة. هذا المسرح يبقى ثابتًا وجاهزًا: أول ما يشارك زميل شاشته تظهر هنا كاملة، وتشوفون مؤشرات بعض على نفس الشاشة وبنفس المكان بالضبط.</p>
+            <div class="big" data-i18n="mtg.mineTitle">أنت تشارك شاشتك الآن</div>
+            <p data-i18n="mtg.mineText">شاشتك تُبث مباشرة لكل من في الغرفة — معاينتها الصغيرة في الشريط تحت المسرح، وتختفي تمامًا عند إيقاف المشاركة.</p>
           </div>
 
           <div class="share-wait" id="shareWait">
-            <div class="sw-title" id="shareWaitTitle">بانتظار وصول مشاركة الشاشة…</div>
+            <div class="sw-title" id="shareWaitTitle" data-i18n="mtg.waitTitle">بانتظار وصول مشاركة الشاشة…</div>
             <p id="shareWaitText"></p>
-            <button class="pill-btn gold" id="shareWaitBtn" type="button">طلب إعادة إرسال الشاشة الآن</button>
+            <button class="pill-btn gold" id="shareWaitBtn" type="button" data-i18n="mtg.waitBtn">طلب إعادة إرسال الشاشة الآن</button>
           </div>
         </div>
 
@@ -372,7 +377,7 @@
             <video id="shareVideo" autoplay playsinline muted></video>
             <div class="tname"><span class="live-dot"></span> معاينة شاشتك — تراها أنت فقط</div>
           </div>
-          <div class="tile" id="tileMyCam">
+          <div class="tile me" id="tileMyCam">
             <video id="camVideo" autoplay playsinline muted></video>
             <div class="tname"><span class="avatar" id="myCamAvatar">؟</span><span id="myCamName">أنت</span></div>
           </div>
@@ -383,124 +388,153 @@
         </div>
 
         <div class="toolbar" id="toolbar" role="group" aria-label="أدوات الاجتماع">
+          <button class="tbtn  off" id="micBtn" type="button">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg></span>
+            <span id="micBtnLabel" data-i18n="tb.mic">المايك</span>
+          </button>
+          <button class="tbtn  off" id="camBtn" type="button">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6.5" width="13" height="11" rx="2.5"/><path d="M15 10.5l6.5-3.5v10L15 13.5"/></svg></span>
+            <span id="camBtnLabel" data-i18n="tb.cam">الكاميرا</span>
+          </button>
           <button class="tbtn" id="shareBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 8v5M9.5 10.5 12 8l2.5 2.5M8 21h8"/></svg></span>
-            <span id="shareBtnLabel">شارك شاشتك</span>
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M12 8v4.5"/><path d="M9.8 10.2L12 8l2.2 2.2"/><path d="M8.5 20.5h7"/></svg></span>
+            <span id="shareBtnLabel" data-i18n="tb.share">شارك شاشتك</span>
           </button>
-          <button class="tbtn off" id="camBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg></span>
-            <span id="camBtnLabel">الكاميرا</span>
-          </button>
-          <button class="tbtn off" id="micBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></span>
-            <span id="micBtnLabel">المايك</span>
-          </button>
-          <button class="tbtn" id="handBtn" type="button" aria-pressed="false" aria-label="رفع اليد">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
-            <span id="handBtnLabel">رفع اليد</span>
-          </button>
+          <span class="sep" aria-hidden="true"></span>
           <button class="tbtn" id="ptrBtn" type="button" aria-pressed="false">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l7 18 2.5-7.5L21 11z"/></svg></span>
-            <span>المؤشر المباشر</span>
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 3.5L11 20l2.4-6.9 6.9-2.4z"/></svg></span>
+            <span data-i18n="tb.ptr">المؤشر</span>
           </button>
           <button class="tbtn" id="drawBtn" type="button" aria-pressed="false">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></span>
-            <span>ارسم ووضّح</span>
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.8 3.8a2.1 2.1 0 0 1 3 3L8.2 18.4 4 19.6l1.2-4.2z"/><path d="M13.8 6.8l3 3"/></svg></span>
+            <span data-i18n="tb.draw">الرسم</span>
           </button>
           <button class="tbtn" id="clearBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></span>
-            <span>مسح الرسم</span>
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16"/><path d="M9 6V4.8A1.8 1.8 0 0 1 10.8 3h2.4A1.8 1.8 0 0 1 15 4.8V6"/><path d="M6.5 6.5l1 13h9l1-13"/><path d="M10 10.5v6M14 10.5v6"/></svg></span>
+            <span data-i18n="tb.clear">مسح الرسم</span>
           </button>
-          <button class="tbtn" id="simBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M16 4.5 21 9l-5 4.5"/></svg></span>
-            <span>محاكاة مؤشر زميل</span>
+          <span class="sep" aria-hidden="true"></span>
+          <button class="tbtn" id="handBtn" type="button" aria-pressed="false" aria-label="رفع اليد">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
+            <span id="handBtnLabel" data-i18n="tb.hand">رفع اليد</span>
           </button>
+          <button class="tbtn" id="reactBtn" type="button">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.3c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"/><path d="M9 9.7h.01M15 9.7h.01"/><path d="M18 7.4l-2.4-2.4c-.6-.6-.6-1.6 0-2.2.6-.6 1.6-.6 2.2 0l.2.2.2-.2c.6-.6 1.6-.6 2.2 0 .6.6.6 1.6 0 2.2z" fill="currentColor" stroke="none"/></svg></span>
+            <span data-i18n="tb.react">تفاعلات</span>
+          </button>
+          <span class="sep" aria-hidden="true"></span>
+          <button class="tbtn" id="peopleBtn" type="button">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.7-3 2.9-4.7 5.5-4.7s4.8 1.7 5.5 4.7"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.8 15.2c2.2.3 4 1.8 4.7 4.1"/></svg></span>
+            <span data-i18n="tb.people">المشاركون</span>
+          </button>
+          <button class="tbtn" id="chatBtn" type="button">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-8 8c-1.5 0-2.9-.4-4.1-1.1L3.5 20l1.1-4.4A8 8 0 1 1 20 12z"/><path d="M8.5 11.6h.01M12 11.6h.01M15.5 11.6h.01"/></svg><span class="tbtn-dot hidden" id="chatBtnDot">•</span></span>
+            <span data-i18n="tb.chat">المحادثة</span>
+          </button>
+          <button class="tbtn" id="filesBtn" type="button">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+            <span data-i18n="tb.files">الملفات</span>
+          </button>
+          <button class="tbtn" id="hostBtn" type="button">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5L6.5 11 12 5.5 17.5 11 21 8.5 19.5 17.5h-15L3 8.5z"/><path d="M5.5 20.5h13"/></svg></span>
+            <span data-i18n="tb.host">المضيف</span>
+          </button>
+          <span class="sep" aria-hidden="true"></span>
           <button class="tbtn" id="ctrlBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="5"/><path d="M12 6v3.5"/></svg></span>
-            <span>اطلب التحكم</span>
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="4.5"/><path d="M12 7v3"/></svg></span>
+            <span data-i18n="tb.ctrl">اطلب التحكم</span>
           </button>
           <button class="tbtn" id="popoutBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 13l6-6M14 5.5h4.5V10"/></svg></span>
-            <span>نافذة عائمة</span>
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5H5.5A2 2 0 0 0 3.5 6.5v12A2 2 0 0 0 5.5 20.5h12a2 2 0 0 0 2-2V15"/><path d="M14 4h6.5v6.5"/><path d="M20.5 4.5L11 14"/></svg></span>
+            <span data-i18n="tb.popout">نافذة عائمة</span>
           </button>
+          <span class="sep" aria-hidden="true"></span>
           <button class="tbtn danger" id="endBtn" type="button">
-            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg></span>
-            <span>إنهاء</span>
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg></span>
+            <span data-i18n="tb.leave">مغادرة</span>
           </button>
         </div>
         <div class="mic-meter" id="micMeter">
-          <span class="mic-meter-label">مستوى المايك</span>
+          <span class="mic-meter-label" data-i18n="mtg.micLevel">مستوى المايك</span>
           <span class="mic-meter-bar"><span id="micLevelFill"></span></span>
-          <span class="mic-warn hidden" id="micWarn">مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»</span>
+          <span class="mic-warn hidden" id="micWarn" data-i18n="mtg.micWarn">المايك مغلق وأنت تتكلم — اضغط «فك الكتم»</span>
         </div>
-        <p class="status-line" id="statusLine">جاهز.</p>
-        <p class="p2p-note">الاتصال <strong>مباشر بين المتصفحين</strong>: الصوت والصورة والشاشة يمشون من جهاز لجهاز بتقنية WebRTC، والخادم وظيفته الربط والتعارف فقط — لا يمرّ به أي فيديو أو صوت ولا يُخزَّن شيء.</p>
+        <p class="status-line" id="statusLine" data-i18n="st.ready">جاهز.</p>
+        <p class="p2p-note" data-i18n-html="mtg.p2p">الاتصال <strong>مباشر بين المتصفحين</strong>: الصوت والصورة والشاشة تنتقل من جهاز إلى جهاز بتقنية WebRTC، والخادم وظيفته الربط والتعارف فقط — لا يمرّ به أي فيديو أو صوت ولا يُخزَّن شيء.</p>
       </div>
 
-      <aside>
-        <div class="panel">
-          <h2>المشاركون <span class="count" id="partCount">1</span></h2>
+      <aside id="roomAside">
+        <div class="side-tabs" role="tablist" aria-label="لوحة الاجتماع">
+          <button class="side-tab active" id="sideTab-people" type="button" data-tab="people" data-i18n="side.people">المشاركون</button>
+          <button class="side-tab" id="sideTab-chat" type="button" data-tab="chat"><span data-i18n="side.chat">المحادثة</span> <span class="tab-dot hidden" id="chatTabDot">•</span></button>
+          <button class="side-tab" id="sideTab-files" type="button" data-tab="files" data-i18n="side.files">الملفات</button>
+          <button class="side-tab" id="sideTab-host" type="button" data-tab="host"><span data-i18n="side.host">المضيف</span> <span class="tab-count hidden" id="hostTabCount">0</span></button>
+          <button class="side-close" id="sideCloseBtn" type="button" aria-label="إغلاق اللوحة"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div class="panel tab-panel" id="peoplePanel">
+          <h2><span data-i18n="ppl.title">المشاركون</span> <span class="count" id="partCount">1</span></h2>
           <div class="person">
             <div class="avatar" id="meAvatar">؟</div>
-            <div class="meta"><b id="meName">أنت</b> <span class="host-badge hidden" id="meHostBadge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 7 12l5-6.5L17 12l4.5-3.5L19.5 18h-15z"/><path d="M5 21h14"/></svg> المضيف</span><span id="hostState">متصل من هذا الجهاز</span></div>
+            <div class="meta"><b id="meName">أنت</b> <span class="host-badge hidden" id="meHostBadge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 7 12l5-6.5L17 12l4.5-3.5L19.5 18h-15z"/><path d="M5 21h14"/></svg> <span data-i18n="ppl.host">المضيف</span></span><span id="hostState" data-i18n="ppl.connected">متصل من هذا الجهاز</span></div>
             <span class="sdot"></span>
           </div>
           <div id="peersList"></div>
           <div class="person" id="waitingRow">
             <div class="avatar gray">؟</div>
-            <div class="meta"><b>بانتظار مشارك آخر</b><span id="waitHint">شارك رمز الغرفة ويا زميلك حتى يدخل من جهازه — يظهر هنا أول ما ينضم فعليًا.</span></div>
+            <div class="meta"><b data-i18n="ppl.waiting">بانتظار مشارك آخر</b><span id="waitHint" data-i18n="ppl.waitHint">شارك رمز الغرفة مع زميلك حتى يدخل من جهازه — يظهر هنا فور انضمامه.</span></div>
             <span class="sdot wait"></span>
           </div>
-          <p class="sync-note" id="syncNote"><strong>شلون يظهر الأعضاء الجدد؟</strong> افتح نفس الرابط على الجهاز الثاني (موبايل أو كمبيوتر)، اكتب أي اسم وإيميل، واكتب <strong>نفس رمز الغرفة بالضبط</strong> — تنفتح نفس الغرفة وينضاف العضو الجديد هنا تلقائيًا أول ما يتصل، ويختفي أول ما يطلع. الرمز يتوحّد تلقائيًا: <span dir="ltr">fs123456</span> و <span dir="ltr">FS 123456</span> و <span dir="ltr">FS-123456</span> — وحتى لو كتبته بأرقام عربية — كلها نفس الغرفة. أول شخص يدخل الغرفة يصير <strong>المضيف</strong> — يقبل الداخلين من غرفة الانتظار، ويقدر يكتم الكل أو يخرج مشارك أو ينهي الاجتماع للجميع. اللي عنده رمز الغرفة يدخل مباشرة، واللي ما عنده رمز يطلب الدخول وينتظر موافقة المضيف. الغرفة تتسع لـ <strong>10 مشاركين</strong> كحد عملي (فريق 7–8 + ضيوف)؛ إذا امتلأت ينتظر الداخل الجديد في غرفة الانتظار حتى يفضى مكان. <strong>وكل رسائل الغرفة — الحضور والمحادثة وإشارات الاتصال — تمر عبر خادم اجتماعات الشركة الخاص فقط، لا عبر أي وسيط عام.</strong></p>
+          <p class="sync-note" id="syncNote" data-i18n-html="sync.note"><strong>كيف ينضم أعضاء جدد؟</strong> افتح الرابط نفسه على الجهاز الآخر، وأدخل أي اسم وبريد إلكتروني، ثم اكتب <strong>رمز الغرفة نفسه بالضبط</strong> — ينضم العضو الجديد هنا تلقائيًا فور اتصاله، ويختفي فور خروجه. الرمز موحّد: <span dir="ltr">fs123456</span> و <span dir="ltr">FS 123456</span> و <span dir="ltr">FS-123456</span> — وحتى بالأرقام العربية — كلها الغرفة نفسها. أول شخص يدخل الغرفة يصبح <strong>المضيف</strong> — يقبل الداخلين من غرفة الانتظار، ويستطيع كتم الكل أو إخراج مشارك أو إنهاء الاجتماع للجميع. من لديه رمز الغرفة يدخل مباشرة، ومن لا يملك رمزًا يطلب الدخول وينتظر موافقة المضيف. تتسع الغرفة لـ <strong>10 مشاركين</strong> كحد عملي (فريق 7–8 + ضيوف)؛ وإذا امتلأت ينتظر الداخل الجديد في غرفة الانتظار حتى يتوفر مكان. <strong>كل رسائل الغرفة — الحضور والمحادثة وإشارات الاتصال — تمر عبر خادم اجتماعات الشركة الخاص فقط، لا عبر أي وسيط عام.</strong></p>
         </div>
 
         <!-- FS-BATCH1: host panel — visible only to the room host. -->
-        <div class="panel hidden" id="hostPanel">
-          <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 7 12l5-6.5L17 12l4.5-3.5L19.5 18h-15z"/><path d="M5 21h14"/></svg> لوحة تحكم المضيف</h2>
+        <div class="panel tab-panel hidden" id="hostPanel">
+          <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5L6.5 11 12 5.5 17.5 11 21 8.5 19.5 17.5h-15L3 8.5z"/><path d="M5.5 20.5h13"/></svg> <span data-i18n="host.title">لوحة تحكم المضيف</span></h2>
           <div class="host-actions">
-            <button class="mini-btn" id="muteAllBtn" type="button">كتم الكل</button>
-            <button class="mini-btn danger-mini" id="endAllBtn" type="button">إنهاء الاجتماع للجميع</button>
+            <button class="mini-btn" id="muteAllBtn" type="button" data-i18n="host.muteAll">كتم الكل</button>
+            <button class="mini-btn danger-mini" id="endAllBtn" type="button" data-i18n="host.endAll">إنهاء الاجتماع للجميع</button>
           </div>
+          <p class="hint" id="hostNotHost" data-i18n="host.notHost">أنت لست مضيف هذه الغرفة. المضيف هو من يقبل الداخلين ويدير الاجتماع.</p>
           <div class="waiting-list" id="waitingListWrap">
-            <h3>بانتظار الموافقة <span class="count" id="waitingCount">0</span></h3>
+            <h3><span data-i18n="host.waiting">بانتظار الموافقة</span> <span class="count" id="waitingCount">0</span></h3>
             <div id="waitingList"><p class="hint">لا يوجد أحد بانتظار الدخول حاليًا.</p></div>
           </div>
         </div>
 
-        <div class="panel">
-          <h2>صلاحية التحكم بالماوس</h2>
-          <div class="perm-state" id="permState">التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.</div>
+        <div class="panel tab-panel" id="permPanel">
+          <h2 data-i18n="perm.title">صلاحية التحكم بالماوس</h2>
+          <div class="perm-state" id="permState" data-i18n="perm.off">التحكم غير مفعّل. أي شخص يطلب التحكم لا يستطيع تحريك الماوس إلا بعد موافقتك من نافذة تأكيد.</div>
           <div class="perm-actions">
-            <button class="mini-btn" id="revokeBtn" type="button" disabled>إيقاف التحكم فورًا</button>
+            <button class="mini-btn" id="revokeBtn" type="button" disabled data-i18n="perm.stop">إيقاف التحكم فورًا</button>
           </div>
         </div>
 
-        <div class="panel">
-          <h2>محادثة الاجتماع</h2>
+        <div class="panel tab-panel" id="chatPanel">
+          <h2 data-i18n="chat.title">محادثة الاجتماع</h2>
           <div class="chat-log" id="chatLog">
-            <div class="msg"><b>النظام</b>انفتحت الغرفة. الاجتماع بدون حد زمني — يبقى شغال لحد ما تنهيه أنت.</div>
+            <div class="msg"><b data-i18n="chat.sysName">النظام</b><span data-i18n="chat.sys">فُتحت الغرفة. الاجتماع دون حدّ زمني — يبقى يعمل حتى تنهيه.</span></div>
           </div>
           <div class="reactions-row" role="group" aria-label="ردود فعل سريعة">
-            <span>رد فعل سريع:</span>
+            <span data-i18n="chat.react">رد فعل سريع:</span>
             <button class="react-btn" type="button" data-emoji="👍" aria-label="أعجبني">👍</button>
             <button class="react-btn" type="button" data-emoji="❤️" aria-label="قلب">❤️</button>
             <button class="react-btn" type="button" data-emoji="👏" aria-label="تصفيق">👏</button>
           </div>
           <form class="chat-form" id="chatForm">
             <button class="attach-btn" id="attachBtn" type="button" aria-label="إرفاق ملف" title="إرفاق ملف (صور، PDF، Word، Excel، PowerPoint — حد 10MB)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-            <input id="chatInput" type="text" placeholder="اكتب رسالة للفريق…" autocomplete="off" />
-            <button type="submit">إرسال</button>
+            <input id="chatInput" type="text" placeholder="اكتب رسالة للفريق…" data-i18n-ph="chat.ph" autocomplete="off" />
+            <button type="submit" data-i18n="chat.send">إرسال</button>
           </form>
           <input type="file" id="wsFileInput" multiple hidden />
         </div>
 
         <!-- FS-BATCH2 Phase 1: Shared Files — files of the meeting's project. -->
-        <div class="panel" id="filesPanel">
-          <h2>ملفات الغرفة <span class="count" id="roomFilesCount">0</span></h2>
-          <p class="hint" id="roomFilesHint">لا توجد ملفات مشتركة بعد في هذا الاجتماع — أرفق ملفًا وسيظهر هنا عند الجميع ويُحفظ في المشروع.</p>
+        <div class="panel tab-panel" id="filesPanel">
+          <h2><span data-i18n="files.title">ملفات الغرفة</span> <span class="count" id="roomFilesCount">0</span></h2>
+          <p class="hint" id="roomFilesHint" data-i18n="files.hint">لا توجد ملفات مشتركة بعد في هذا الاجتماع — أرفق ملفًا وسيظهر هنا عند الجميع ويُحفظ في المشروع.</p>
           <div class="file-list" id="roomFilesList"></div>
           <div class="row">
-            <button class="mini-btn" id="roomUploadBtn" type="button">إرفاق ملف للغرفة</button>
+            <button class="mini-btn" id="roomUploadBtn" type="button" data-i18n="files.attach">إرفاق ملف للغرفة</button>
           </div>
         </div>
       </aside>
@@ -562,7 +596,7 @@
     /* FS-LOGO-2026-12-02: the logo lives once, as a 512px WebP data URI on the
        brand logo above; the entry + room logos copy it here so the page stays
        small (~110 KB instead of 1.1 MB). */
-    (function(){var s=document.querySelector(".brand-logo");if(!s||!s.src)return;document.querySelectorAll(".entry-logo,.room-logo,.app-nav-logo").forEach(function(im){im.src=s.src;});})();
+    (function(){var s=document.querySelector(".brand-logo");if(!s||!s.src)return;document.querySelectorAll(".entry-logo,.room-logo,.app-nav-logo,.empty-logo,.waiting-logo").forEach(function(im){im.src=s.src;});})();
   </script>
   <script src="brand.js"></script>
   <script src="i18n.js"></script>
