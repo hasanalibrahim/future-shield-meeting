@@ -51,6 +51,9 @@
      centralised here (isHost / sendHostCmd / refreshHostUI) and on the
      server (isHost() + handleHostCmd()) so a future Admin page plugs
      in through host powers, never around them. */
+  /* FS-UI3-STEP2: i18n helper — translates via i18n.js when loaded, else
+     returns the plain-Arabic fallback. Never throws. */
+  function fsmT(k, fb){ try { if (window.fsmT) return window.fsmT(k, fb); } catch (e) {} return fb; }
   var BRAND = window.FS_BRAND || { company: 'The Future Shield', short: 'Future Shield', website: 'https://www.thefutureshield.com/', domain: 'meeting.thefutureshield.com', limits: { maxParticipants: 10 } };
   var MAX_PARTICIPANTS = (BRAND.limits && BRAND.limits.maxParticipants) || 10;
   try { document.title = BRAND.company + ' Meeting'; } catch (e) {}
@@ -4020,8 +4023,8 @@
     requestMode = !requestMode;
     $("fCode").style.display = requestMode ? "none" : "";
     $("requestHint").classList.toggle("hidden", !requestMode);
-    $("joinSubmitBtn").textContent = requestMode ? "اطلب الدخول" : "ادخل الاجتماع";
-    $("requestEntryBtn").textContent = requestMode ? "رجوع — عندي الرمز، ادخل مباشرة" : "ما عندك رمز؟ اطلب الدخول من المضيف";
+    $("joinSubmitBtn").textContent = fsmT(requestMode ? "entry.requestBtn" : "entry.join", requestMode ? "اطلب الدخول" : "ادخل الاجتماع");
+    $("requestEntryBtn").textContent = fsmT(requestMode ? "entry.requestBack" : "entry.request", requestMode ? "رجوع — لديّ الرمز، أريد الدخول مباشرة" : "ليس لديك رمز؟ اطلب الدخول من المضيف");
     if (requestMode) $("inName").focus();
   });
   $("waitingCancelBtn").addEventListener("click", cancelWaiting);
@@ -4171,28 +4174,28 @@
     if (testStream){
       testStream.getTracks().forEach(function(t){ t.stop(); }); testStream = null;
       vid.srcObject = null; vid.style.display = "none";
-      btn.textContent = "اختبار الكاميرا قبل الدخول";
-      st.textContent = "انطفأت كاميرا الاختبار.";
+      btn.textContent = fsmT("entry.testCam", "اختبار الكاميرا قبل الدخول");
+      st.textContent = fsmT("cam.off", "انطفأت كاميرا الاختبار.");
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-      st.textContent = "الكاميرا غير متاحة بهاي النافذة — المتصفح أو الإطار المدمج مانعها. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة وحاول مرة ثانية.";
+      st.textContent = fsmT("cam.unavailable", "الكاميرا غير متاحة في هذه النافذة — المتصفح أو الإطار المدمج يمنعها. افتح رابط الأداة في متصفح Chrome أو Edge بنافذة كاملة وحاول مجددًا.");
       return;
     }
-    st.textContent = "جاري طلب إذن الكاميرا… اضغط «سماح» بالنافذة اللي تظهر هسه.";
+    st.textContent = fsmT("cam.asking", "جارٍ طلب إذن الكاميرا… اضغط «سماح» في النافذة التي تظهر الآن.");
     var req;
     try { req = navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
-    catch(err){ st.textContent = "انمنع طلب الكاميرا من هاي النافذة قبل ما يوصل للمتصفح. افتح رابط الأداة بمتصفح Chrome مباشرة وحاول مرة ثانية."; return; }
+    catch(err){ st.textContent = fsmT("cam.blocked", "تعذّر طلب الكاميرا من هذه النافذة قبل وصوله إلى المتصفح. افتح رابط الأداة في متصفح Chrome مباشرة وحاول مجددًا."); return; }
     Promise.resolve(req).then(function(stream){
       testStream = stream; vid.srcObject = stream; vid.style.display = "block";
       var p = vid.play(); if (p && p.catch) p.catch(function(){});
-      btn.textContent = "إيقاف اختبار الكاميرا";
-      st.innerHTML = "<strong>الكاميرا تعمل — صورتك ظاهرة فوق.</strong> داخل الغرفة اضغط زر «الكاميرا» وراح تشتغل بنفس الطريقة.";
+      btn.textContent = fsmT("entry.testCamStop", "إيقاف اختبار الكاميرا");
+      st.innerHTML = fsmT("cam.workingHtml", "<strong>الكاميرا تعمل — صورتك ظاهرة أعلاه.</strong> داخل الغرفة اضغط زر «الكاميرا» وستعمل بالطريقة نفسها.");
     }).catch(function(err){
       var n = err && err.name ? err.name : "";
       st.textContent = (n === "NotAllowedError" || n === "SecurityError")
-        ? "انرفض إذن الكاميرا أو النافذة المدمجة منعتها قبل ما يظهر أي طلب. افتح رابط الأداة بمتصفح Chrome مباشرة، واسمح بالكاميرا من أيقونة القفل بجنب شريط العنوان، وبعدها حاول مرة ثانية."
-        : "ما اشتغلت الكاميرا (" + (n || "خطأ غير معروف") + "). تأكد إنها مو مشغولة بتطبيق ثاني، أو افتح الرابط بمتصفح Chrome وحاول مرة ثانية.";
+        ? fsmT("cam.denied", "رُفض إذن الكاميرا، أو منعت النافذة المدمجة ظهور الطلب. افتح رابط الأداة في متصفح Chrome مباشرة، واسمح بالكاميرا من أيقونة القفل بجانب شريط العنوان، ثم حاول مجددًا.")
+        : fsmT("cam.failed", "لم تعمل الكاميرا") + " (" + (n || fsmT("cam.unknownErr", "خطأ غير معروف")) + "). " + fsmT("cam.failedHint", "تأكد أنها ليست مشغولة بتطبيق آخر، أو افتح الرابط في متصفح Chrome وحاول مجددًا.");
     });
   });
 
