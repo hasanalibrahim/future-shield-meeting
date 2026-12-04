@@ -55,6 +55,16 @@
      returns the plain-Arabic fallback. Never throws. */
   function fsmT(k, fb){ try { if (window.fsmT) return window.fsmT(k, fb); } catch (e) {} return fb; }
   function fsmTf(k, fb, vars){ try { if (window.fsmTf) return window.fsmTf(k, fb, vars); } catch (e) {} var s = fsmT(k, fb); if (vars) Object.keys(vars).forEach(function(n){ s = s.split("{" + n + "}").join(String(vars[n] == null ? "" : vars[n])); }); return s; }
+  /* FS-UI3-STEP5: coloured avatars — deterministic colour per name, same
+     palette as the meeting empty-state and the Workspace cards. */
+  var AV_CLASSES = ["av-gold", "av-blue", "av-green", "av-rose", "av-teal", "av-gray"];
+  function paintAvatar(node, name){
+    if (!node) return;
+    AV_CLASSES.forEach(function(c){ node.classList.remove(c); });
+    var h = 0, s = String(name || "?");
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    node.classList.add(AV_CLASSES[h % AV_CLASSES.length]);
+  }
   var BRAND = window.FS_BRAND || { company: 'The Future Shield', short: 'Future Shield', website: 'https://www.thefutureshield.com/', domain: 'meeting.thefutureshield.com', limits: { maxParticipants: 10 } };
   var MAX_PARTICIPANTS = (BRAND.limits && BRAND.limits.maxParticipants) || 10;
   try { document.title = BRAND.company + ' Meeting'; } catch (e) {}
@@ -3895,7 +3905,7 @@
   function showDashboard(){
     setScreen("dashboard");
     var nm = user.name || "";
-    var av = $("dashUserAvatar"); if (av) av.textContent = nm.trim().charAt(0) || "؟";
+    var av = $("dashUserAvatar"); if (av){ av.textContent = nm.trim().charAt(0) || "؟"; paintAvatar(av, nm); }
     var un = $("dashUserName"); if (un) un.textContent = nm || "ضيف";
     try { if (window.__fsmWorkspace && window.__fsmWorkspace.enter) window.__fsmWorkspace.enter(); } catch (e) {}
     window.scrollTo(0, 0);
@@ -4025,8 +4035,8 @@
       window.history.replaceState(null, "", "?" + qs2.toString());
     } catch(e){}
     var initial = name.trim().charAt(0) || "؟";
-    $("userAvatar").textContent = initial;
-    $("meAvatar").textContent = initial;
+    $("userAvatar").textContent = initial; paintAvatar($("userAvatar"), name);
+    $("meAvatar").textContent = initial; paintAvatar($("meAvatar"), name);
     $("userChipName").textContent = name;
     $("meName").textContent = name + fsmT("mtg.youSuffix", " — أنت");
     $("myPtrTag").textContent = name + fsmT("mtg.youPointing", " — أنت تأشّر");

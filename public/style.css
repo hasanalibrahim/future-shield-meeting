@@ -706,6 +706,82 @@
   .file-row{flex-wrap:wrap}
 }
 
+
+/* ===== FS-UI3-STEP5: Workspace / project polish ===== */
+/* --- coloured avatars (shared palette, same hues as the meeting empty-state) --- */
+.av-gold{ background:linear-gradient(180deg,#D9B45B,#A67C2E); color:#1A1405; }
+.av-blue{ background:#2E6DB2; color:#fff; }
+.av-green{ background:#1F9D74; color:#fff; }
+.av-rose{ background:#C25B7C; color:#fff; }
+.av-teal{ background:#2B93A7; color:#fff; }
+.av-gray{ background:#54698A; color:#D7E1EF; }
+.mini-av{ width:28px; height:28px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex:none; }
+/* --- dashboard head: title row + count badge --- */
+.ws-title-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.ws-title-row h2{ margin:0 0 6px; }
+.ws-count{ background:var(--gold-soft); color:var(--gold-bright); border:1px solid rgba(201,162,75,.45); border-radius:999px; padding:2px 10px; font-size:.82rem; font-weight:700; }
+/* --- search wrap with refined icon --- */
+.ws-search-wrap{ flex:1; min-width:220px; position:relative; display:flex; align-items:center; }
+.ws-search-wrap .ws-search-ic{ position:absolute; inset-inline-start:12px; color:var(--ink-faint, #8b98ad); flex:none; pointer-events:none; }
+.ws-search-wrap input[type="search"]{ flex:1; width:100%; min-width:0; padding-inline-start:40px !important; min-height:48px; }
+.ws-search-row .ws-search-wrap{ width:100%; }
+.ws-search-row .ws-search-wrap input[type="search"]{ width:100%; min-height:48px; }
+.ws-filter{ display:flex; gap:6px; flex-wrap:wrap; }
+.ws-filter .mini-btn.active{ border-color:var(--gold); color:var(--gold-bright); background:var(--gold-soft); }
+/* --- dashboard empty state: designed --- */
+.ws-empty{ padding:36px 16px 30px; }
+.ws-empty-ic{ width:88px; height:88px; margin:0 auto 14px; border-radius:50%; background:var(--gold-soft); border:1px solid rgba(201,162,75,.45); display:flex; align-items:center; justify-content:center; color:var(--gold-bright); }
+.ws-empty .big{ font-size:1.25rem; }
+/* --- project cards: top colour bar, avatar, count chips, icon actions --- */
+.project-card{ position:relative; overflow:hidden; border-inline-start:1px solid var(--line); padding-top:18px; transition:transform .15s ease, box-shadow .15s ease; }
+.project-card::before{ content:""; position:absolute; top:0; inset-inline:0; height:4px; background:var(--pc, var(--gold)); }
+.project-card:hover{ transform:translateY(-2px); box-shadow:var(--shadow-2, var(--shadow)); }
+.pc-avatar{ width:36px; height:36px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:15px; flex:none; }
+.pc-name{ font-size:1.05rem; }
+.pc-counts{ display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 10px; }
+.pc-chip{ display:inline-flex; align-items:center; gap:5px; background:var(--surface-3); border:1px solid var(--line); border-radius:999px; padding:3px 10px; font-size:.83rem; font-weight:600; color:var(--ink-soft); }
+.pc-chip svg{ flex:none; color:var(--gold-bright); width:15px; height:15px; }
+.pc-actions .mini-btn, .pc-actions .gold-mini{ display:inline-flex; align-items:center; gap:5px; }
+.pc-actions .mini-btn svg{ flex:none; }
+/* --- project tabs: icons aligned, gold active --- */
+.tab-btn{ display:inline-flex; align-items:center; gap:6px; }
+.tab-btn svg{ flex:none; color:inherit; }
+.tab-btn.active svg{ color:var(--gold-bright); }
+.back-ic{ flex:none; }
+[dir="ltr"] .back-ic{ transform:scaleX(-1); }
+/* --- tab empty states: designed --- */
+.tab-empty{ text-align:center; padding:28px 16px; border:1px dashed var(--line); border-radius:var(--radius); margin:6px 0 12px; }
+.tab-empty-ic{ width:72px; height:72px; margin:0 auto 10px; border-radius:50%; background:var(--surface-3); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; color:var(--gold-bright); }
+.tab-empty .hint{ margin:0; }
+/* --- tasks: status-coloured edge + assignee avatar --- */
+.task-row{ border-inline-start:4px solid var(--line); }
+.task-row.st-todo{ border-inline-start-color:var(--gold); }
+.task-row.st-doing{ border-inline-start-color:#2E6DB2; }
+.task-row.st-done{ border-inline-start-color:#1F9D74; }
+.task-assignee{ display:inline-flex; align-items:center; gap:6px; }
+.task-actions{ display:flex; gap:6px; align-items:center; flex:none; }
+.task-actions .mini-btn{ display:inline-flex; align-items:center; gap:5px; }
+/* --- notes: author row with coloured avatar --- */
+.note-author{ display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.note-author .mini-av{ width:30px; height:30px; }
+.note-author-name{ font-weight:700; font-size:.9rem; }
+.note-author-date{ color:var(--ink-faint, #8b98ad); font-size:.82rem; }
+.note-card .row .mini-btn{ display:inline-flex; align-items:center; gap:5px; }
+/* --- links: icon chip --- */
+.link-ic{ width:36px; height:36px; border-radius:10px; background:var(--surface-3); border:1px solid var(--line); display:inline-flex; align-items:center; justify-content:center; color:var(--gold-bright); flex:none; }
+/* --- files: icon chip svg size --- */
+.file-ic svg{ width:22px; height:22px; }
+.file-actions .mini-btn{ display:inline-flex; align-items:center; gap:5px; }
+/* --- workspace fields: 48px targets --- */
+.ws-add-form input, .ws-add-form select, .ws-add-form textarea{ min-height:48px; }
+.ws-form-card input{ min-height:48px; }
+@media (max-width: 640px){
+  .ws-tools{ flex-direction:column; align-items:stretch; }
+  .ws-search-wrap{ min-width:0; }
+  .ws-filter{ width:100%; }
+  .ws-online{ text-align:center; }
+}
+
 /* ===== FS-UI3-STEP1: landing/app separation — dashboard shell ===== */
 #dashboardView.hidden{ display:none; }
 .app-nav{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:10px 14px; margin:18px 0 20px; }

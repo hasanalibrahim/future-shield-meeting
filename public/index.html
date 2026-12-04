@@ -156,20 +156,27 @@
   <section class="ws-section" id="wsSection" aria-label="مساحات العمل والمشاريع">
     <div class="ws-head">
       <div>
-        <h2 data-i18n="ws.title">مساحات العمل / المشاريع</h2>
+        <div class="ws-title-row"><h2 data-i18n="ws.title">مساحات العمل / المشاريع</h2><span class="count ws-count" id="wsProjectCount">0</span></div>
         <p class="ws-sub" data-i18n="ws.sub">كل مشروع له غرفته الخاصة: ملفاته ومهامه وملاحظاته وروابطه — محفوظة بتاريخها وتبقى حتى تكمل العمل، ولا تُحذف إلا بيدك.</p>
       </div>
-      <button class="pill-btn gold" id="wsNewProjectBtn" type="button" data-i18n="ws.new">+ مشروع جديد</button>
+      <button class="pill-btn gold" id="wsNewProjectBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> <span data-i18n="ws.new">مشروع جديد</span></button>
     </div>
     <div class="ws-tools">
-      <input id="wsSearch" type="search" placeholder="ابحث عن مشروع بالاسم أو الوصف…" data-i18n-ph="ws.searchPh" aria-label="ابحث عن مشروع" />
+      <div class="ws-search-wrap"><svg class="ws-search-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="wsSearch" type="search" placeholder="ابحث عن مشروع بالاسم أو الوصف…" data-i18n-ph="ws.searchPh" aria-label="ابحث عن مشروع" />
+      </div>
+      <div class="ws-filter" role="group" aria-label="تصفية المشاريع">
+        <button class="mini-btn active" id="wsFilterAll" type="button" data-i18n="ws.filterAll">الكل</button>
+        <button class="mini-btn" id="wsFilterRecent" type="button" data-i18n="ws.filterRecent">الأحدث</button>
+      </div>
       <span class="ws-online" id="wsOnlineBadge">جارٍ الاتصال بالسيرفر…</span>
     </div>
     <p class="ws-note" data-i18n="ws.note">ملاحظة: الملفات والمشاريع محفوظة على الخادم الحالي — عند إعادة النشر قد تُفقد الملفات المرفوعة إذا لم ننقلها إلى تخزين دائم لاحقًا. بيانات المشاريع (الأسماء والمهام والملاحظات والروابط) محفوظة أيضًا على هذا الجهاز.</p>
     <div class="ws-empty hidden" id="wsEmpty">
+      <div class="ws-empty-ic" aria-hidden="true"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.2 3.9A2 2 0 0 0 7.52 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></div>
       <div class="big" data-i18n="ws.emptyTitle">لا توجد مشاريع بعد</div>
       <p data-i18n="ws.emptyText">أنشئ أول مشروع لفريقك وابدأ بجمع ملفاته ومهامه في مكان واحد.</p>
-      <button class="pill-btn gold" id="wsEmptyNewBtn" type="button" data-i18n="ws.emptyNew">+ أنشئ أول مشروع</button>
+      <button class="pill-btn gold" id="wsEmptyNewBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> <span data-i18n="ws.emptyNew">أنشئ أول مشروع</span></button>
     </div>
     <div class="project-grid" id="projectsList"></div>
     <div class="ws-more"><button class="mini-btn hidden" id="wsShowMoreBtn" type="button">عرض المزيد</button></div>
@@ -185,26 +192,26 @@
 
   <!-- ======= PROJECT DETAIL (FS-BATCH2 Phase 1) ======= -->
   <div id="projectView" class="hidden">
-    <button class="mini-btn" id="wsBackBtn" type="button" data-i18n="proj.back">← رجوع للمشاريع</button>
+    <button class="mini-btn" id="wsBackBtn" type="button"><svg class="back-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg> <span data-i18n="proj.back">رجوع للمشاريع</span></button>
     <div class="ws-proj-head">
       <div>
         <h2 id="wsProjTitle"></h2>
         <p id="wsProjDesc"></p>
         <p class="ws-meta" id="wsProjMeta"></p>
       </div>
-      <div class="row"><button class="pill-btn gold" id="wsProjStartBtn" type="button" data-i18n="proj.start">ابدأ اجتماع</button></div>
+      <div class="row"><button class="pill-btn gold" id="wsProjStartBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l13-7.5Z"/></svg> <span data-i18n="proj.start">ابدأ اجتماع</span></button></div>
     </div>
-    <div class="ws-search-row"><input id="wsProjSearch" type="search" placeholder="ابحث داخل المشروع (ملفات، مهام، ملاحظات، روابط)…" data-i18n-ph="proj.searchPh" aria-label="ابحث داخل المشروع" /></div>
+    <div class="ws-search-row"><div class="ws-search-wrap"><svg class="ws-search-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="wsProjSearch" type="search" placeholder="ابحث داخل المشروع (ملفات، مهام، ملاحظات، روابط)…" data-i18n-ph="proj.searchPh" aria-label="ابحث داخل المشروع" /></div></div>
     <div class="ws-tabs" role="tablist">
-      <button class="tab-btn active" data-tab="files" type="button" role="tab"><span data-i18n="proj.tabFiles">الملفات</span> <span class="count" id="wsTabFilesCount">0</span></button>
-      <button class="tab-btn" data-tab="tasks" type="button" role="tab"><span data-i18n="proj.tabTasks">المهام</span> <span class="count" id="wsTabTasksCount">0</span></button>
-      <button class="tab-btn" data-tab="notes" type="button" role="tab"><span data-i18n="proj.tabNotes">الملاحظات</span> <span class="count" id="wsTabNotesCount">0</span></button>
-      <button class="tab-btn" data-tab="links" type="button" role="tab"><span data-i18n="proj.tabLinks">الروابط</span> <span class="count" id="wsTabLinksCount">0</span></button>
+      <button class="tab-btn active" data-tab="files" type="button" role="tab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.2 3.9A2 2 0 0 0 7.52 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span data-i18n="proj.tabFiles">الملفات</span> <span class="count" id="wsTabFilesCount">0</span></button>
+      <button class="tab-btn" data-tab="tasks" type="button" role="tab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m9 12 2 2 4-4"/></svg><span data-i18n="proj.tabTasks">المهام</span> <span class="count" id="wsTabTasksCount">0</span></button>
+      <button class="tab-btn" data-tab="notes" type="button" role="tab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg><span data-i18n="proj.tabNotes">الملاحظات</span> <span class="count" id="wsTabNotesCount">0</span></button>
+      <button class="tab-btn" data-tab="links" type="button" role="tab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span data-i18n="proj.tabLinks">الروابط</span> <span class="count" id="wsTabLinksCount">0</span></button>
     </div>
     <div class="ws-tab-panel" id="wsTab-files">
-      <div class="row"><button class="pill-btn gold" id="wsProjUploadBtn" type="button" data-i18n="proj.upload">إرفاق ملف</button><span class="ws-note" id="wsProjFilesNote" data-i18n="proj.filesNote">حد 10MB لكل ملف، 20 ملفًا و50MB لكل مشروع.</span></div>
+      <div class="row"><button class="pill-btn gold" id="wsProjUploadBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg> <span data-i18n="proj.upload">إرفاق ملف</span></button><span class="ws-note" id="wsProjFilesNote" data-i18n="proj.filesNote">حد 10MB لكل ملف، 20 ملفًا و50MB لكل مشروع.</span></div>
       <div class="file-list" id="wsProjFilesList"></div>
-      <p class="hint" id="wsProjFilesEmpty" data-i18n="proj.filesEmpty">لا توجد ملفات بعد — أرفق أول ملف لهذا المشروع.</p>
+      <div class="tab-empty" id="wsProjFilesEmptyWrap"><div class="tab-empty-ic" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.2 3.9A2 2 0 0 0 7.52 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></div><p class="hint" id="wsProjFilesEmpty" data-i18n="proj.filesEmpty">لا توجد ملفات بعد — أرفق أول ملف لهذا المشروع.</p></div>
     </div>
     <div class="ws-tab-panel hidden" id="wsTab-tasks">
       <form class="ws-add-form" id="wsTaskForm">
@@ -212,7 +219,7 @@
         <input id="wsTaskDetails" type="text" placeholder="تفاصيل (اختياري)" data-i18n-ph="proj.taskDetailsPh" maxlength="1000" />
         <input id="wsTaskAssignee" type="text" placeholder="المسؤول (اختياري)" data-i18n-ph="proj.taskAssigneePh" maxlength="60" />
         <input id="wsTaskDue" type="date" aria-label="تاريخ الاستحقاق" />
-        <select id="wsTaskStatus" aria-label="حالة المهمة"><option value="todo">قيد الانتظار</option><option value="doing">قيد التنفيذ</option><option value="done">مكتمل</option></select>
+        <select id="wsTaskStatus" aria-label="حالة المهمة"><option value="todo" data-i18n="proj.statusTodo">قيد الانتظار</option><option value="doing" data-i18n="proj.statusDoing">قيد التنفيذ</option><option value="done" data-i18n="proj.statusDone">مكتمل</option></select>
         <button class="pill-btn gold" type="submit" data-i18n="proj.taskAdd">أضف مهمة</button>
       </form>
       <div class="ws-filter-row" role="group" aria-label="تصفية المهام">
@@ -222,7 +229,7 @@
         <span class="ws-progress" id="wsTaskProgress"></span>
       </div>
       <div id="wsTasksList"></div>
-      <p class="hint" id="wsTasksEmpty" data-i18n="proj.tasksEmpty">لا توجد مهام بعد — أضف أول مهمة.</p>
+      <div class="tab-empty" id="wsTasksEmptyWrap"><div class="tab-empty-ic" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m9 12 2 2 4-4"/></svg></div><p class="hint" id="wsTasksEmpty" data-i18n="proj.tasksEmpty">لا توجد مهام بعد — أضف أول مهمة.</p></div>
     </div>
     <div class="ws-tab-panel hidden" id="wsTab-notes">
       <form class="ws-add-form" id="wsNoteForm">
@@ -231,7 +238,7 @@
         <button class="pill-btn gold" type="submit" data-i18n="proj.noteAdd">أضف ملاحظة</button>
       </form>
       <div id="wsNotesList"></div>
-      <p class="hint" id="wsNotesEmpty" data-i18n="proj.notesEmpty">لا توجد ملاحظات بعد.</p>
+      <div class="tab-empty" id="wsNotesEmptyWrap"><div class="tab-empty-ic" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></div><p class="hint" id="wsNotesEmpty" data-i18n="proj.notesEmpty">لا توجد ملاحظات بعد.</p></div>
     </div>
     <div class="ws-tab-panel hidden" id="wsTab-links">
       <form class="ws-add-form" id="wsLinkForm">
@@ -240,7 +247,7 @@
         <button class="pill-btn gold" type="submit" data-i18n="proj.linkAdd">أضف رابط</button>
       </form>
       <div id="wsLinksList"></div>
-      <p class="hint" id="wsLinksEmpty" data-i18n="proj.linksEmpty">لا توجد روابط بعد.</p>
+      <div class="tab-empty" id="wsLinksEmptyWrap"><div class="tab-empty-ic" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div><p class="hint" id="wsLinksEmpty" data-i18n="proj.linksEmpty">لا توجد روابط بعد.</p></div>
     </div>
   </div>
   </div><!-- /dashboardView -->
