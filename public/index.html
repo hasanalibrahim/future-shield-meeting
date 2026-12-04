@@ -282,7 +282,7 @@
         <span class="badge sync-badge" id="syncBadge"><span class="sync-status" id="syncStatus"><span class="dot"></span><span id="syncStatusText">المزامنة: غير متصلة</span></span></span>
         <span class="badge goldb" data-i18n="top.unlimited">دون حدّ زمني</span>
         <button class="icon-btn bell-btn" id="bellBtn" type="button" aria-pressed="true" title="صوت الجرس عند دخول/خروج شخص"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9a5.5 5.5 0 0 1 11 0c0 5.2 1.8 6.6 1.8 6.6H4.7S6.5 14.2 6.5 9"/><path d="M10.3 19a2 2 0 0 0 3.4 0"/><g class="bell-arcs"><path d="M2.8 9.8c.5-1.7 1.4-3 2.7-3.9M21.2 9.8c-.5-1.7-1.4-3-2.7-3.9"/></g></svg><span id="bellBtnLabel" class="visually-hidden">الأصوات</span></button>
-        <button class="leave-btn red" id="leaveBtn" type="button" data-i18n="top.leave">مغادرة</button>
+        <button class="leave-btn red" id="leaveBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg> <span data-i18n="top.leave">مغادرة</span></button>
       </div>
     </div>
 
@@ -395,15 +395,15 @@
         </div>
 
         <div class="toolbar" id="toolbar" role="group" aria-label="أدوات الاجتماع">
-          <button class="tbtn  off" id="micBtn" type="button">
+          <button class="tbtn core  off" id="micBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg></span>
             <span id="micBtnLabel" data-i18n="tb.mic">المايك</span>
           </button>
-          <button class="tbtn  off" id="camBtn" type="button">
+          <button class="tbtn core  off" id="camBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6.5" width="13" height="11" rx="2.5"/><path d="M15 10.5l6.5-3.5v10L15 13.5"/></svg></span>
             <span id="camBtnLabel" data-i18n="tb.cam">الكاميرا</span>
           </button>
-          <button class="tbtn" id="shareBtn" type="button">
+          <button class="tbtn core" id="shareBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M12 8v4.5"/><path d="M9.8 10.2L12 8l2.2 2.2"/><path d="M8.5 20.5h7"/></svg></span>
             <span id="shareBtnLabel" data-i18n="tb.share">شارك شاشتك</span>
           </button>
@@ -421,7 +421,7 @@
             <span data-i18n="tb.clear">مسح الرسم</span>
           </button>
           <span class="sep" aria-hidden="true"></span>
-          <button class="tbtn" id="handBtn" type="button" aria-pressed="false" aria-label="رفع اليد">
+          <button class="tbtn core" id="handBtn" type="button" aria-pressed="false" aria-label="رفع اليد">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
             <span id="handBtnLabel" data-i18n="tb.hand">رفع اليد</span>
           </button>
@@ -456,9 +456,13 @@
             <span data-i18n="tb.popout">نافذة عائمة</span>
           </button>
           <span class="sep" aria-hidden="true"></span>
-          <button class="tbtn danger" id="endBtn" type="button">
+          <button class="tbtn core danger" id="endBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg></span>
             <span data-i18n="tb.leave">مغادرة</span>
+          </button>
+          <button class="tbtn more" id="moreBtn" type="button" aria-label="المزيد من الأدوات">
+            <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></span>
+            <span data-i18n="tb.more">المزيد</span>
           </button>
         </div>
         <div class="mic-meter" id="micMeter">
@@ -471,6 +475,7 @@
       </div>
 
       <aside id="roomAside">
+        <div class="sheet-handle" aria-hidden="true"></div>
         <div class="side-tabs" role="tablist" aria-label="لوحة الاجتماع">
           <button class="side-tab active" id="sideTab-people" type="button" data-tab="people" data-i18n="side.people">المشاركون</button>
           <button class="side-tab" id="sideTab-chat" type="button" data-tab="chat"><span data-i18n="side.chat">المحادثة</span> <span class="tab-dot hidden" id="chatTabDot">•</span></button>
@@ -479,6 +484,10 @@
           <button class="side-close" id="sideCloseBtn" type="button" aria-label="إغلاق اللوحة"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="panel tab-panel" id="peoplePanel">
+          <div class="people-status" id="peopleStatus">
+            <span class="badge timer-badge"><span class="dot idle" id="peopleSessionDot"></span><span class="timer" id="peopleTimer">00:00</span></span>
+            <span class="badge sync-badge"><span class="sync-status" id="peopleSyncStatus"><span class="dot"></span><span id="peopleSyncText">المزامنة: غير متصلة</span></span></span>
+          </div>
           <h2><span data-i18n="ppl.title">المشاركون</span> <span class="count" id="partCount">1</span></h2>
           <div class="person">
             <div class="avatar" id="meAvatar">؟</div>
@@ -546,6 +555,13 @@
         </div>
       </aside>
     </div>
+    <div class="side-backdrop" id="sideBackdrop"></div>
+    <div class="more-sheet" id="moreSheet" role="dialog" aria-label="المزيد من الأدوات">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="more-head"><h2 data-i18n="more.title">المزيد من الأدوات</h2><button class="side-close" id="moreCloseBtn" type="button" data-i18n-title="more.close" aria-label="إغلاق"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="more-grid" id="moreGrid"></div>
+    </div>
+    <div class="more-backdrop" id="moreBackdrop"></div>
   </div>
 
   <!-- Presenter mini-view (FS-ZOOM-2026-12-02): shown ONLY to the sharer,

@@ -782,6 +782,84 @@
   .ws-online{ text-align:center; }
 }
 
+
+/* ===== FS-UI3-STEP6: Mobile + finishing ===== */
+/* --- no horizontal scroll, ever --- */
+html, body{ overflow-x:hidden; overflow-x:clip; }
+.project-grid > *, .ws-tools > *, .layout > *, .room-main, .ws-section, .app-nav, .toolbar, .filmstrip{ min-width:0; }
+.toolbar{ max-width:calc(100vw - 16px); }
+/* --- touch targets >= 44px --- */
+.mini-btn{ min-height:44px; }
+.leave-btn{ min-height:44px; }
+.icon-btn.bell-btn{ width:44px; height:44px; }
+.side-close{ width:44px; min-height:44px; }
+.zoom-btn{ min-width:44px; min-height:44px; }
+.copy{ min-height:44px; }
+.app-nav-btn{ min-height:44px; }
+.room-project-chip .mini-btn{ min-height:44px; padding:2px 12px; }
+.expand-btn{ min-height:44px; }
+details.link-backup summary{ min-height:44px; }
+.color-dot{ width:44px; height:44px; }
+/* --- toolbar overflow: icon-only on tablets, core + More on small screens --- */
+#moreBtn{ display:none; }
+@media (max-width:1100px){
+  .tbtn > span:last-child{ display:none; }
+  .tbtn{ min-width:48px; }
+}
+@media (max-width:860px){
+  .toolbar{ flex-wrap:nowrap; padding:6px 8px; bottom:8px; }
+  .toolbar .tbtn:not(.core):not(.more){ display:none; }
+  .toolbar .sep{ display:none; }
+  #moreBtn{ display:flex; }
+  .toolbar .tbtn{ min-width:52px; }
+}
+/* --- bottom sheets: shared handle, backdrops, slide-up --- */
+.sheet-handle{ display:none; width:40px; height:4px; border-radius:999px; background:var(--line); margin:10px auto 0; flex:none; }
+.side-backdrop, .more-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:55; display:none; }
+.more-backdrop{ z-index:65; }
+.more-backdrop.open{ display:block; }
+@keyframes sheetUp{ from{ transform:translateY(30px); opacity:.6; } to{ transform:none; opacity:1; } }
+.more-sheet{ position:fixed; inset-inline:0; bottom:0; z-index:70; background:var(--surface-1); border:1px solid var(--line); border-bottom:none; border-radius:20px 20px 0 0; padding:0 16px 20px; max-height:75vh; overflow-y:auto; display:none; box-shadow:0 -12px 40px rgba(0,0,0,.5); }
+.more-sheet.open{ display:block; animation:sheetUp .25s ease; }
+.more-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0 10px; }
+.more-head h2{ margin:0; font-size:1.05rem; }
+.more-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.more-action{ display:flex; align-items:center; gap:10px; min-height:56px; padding:10px 14px; background:var(--surface-2); border:1px solid var(--line); border-radius:14px; color:var(--ink); font-weight:600; font-size:.95rem; cursor:pointer; text-align:start; font-family:inherit; width:100%; }
+.more-action .ic{ width:40px; height:40px; border-radius:12px; background:var(--surface-3); border:1px solid var(--line); display:inline-flex; align-items:center; justify-content:center; flex:none; color:var(--ink-soft); }
+.more-action svg{ width:22px; height:22px; }
+.more-action.active .ic, .more-action.active-gold .ic{ background:linear-gradient(180deg,#F0D488,#C9A24B); color:var(--gold-ink); border-color:#E3C878; }
+/* --- People-panel status mirror (mobile only) --- */
+.people-status{ display:none; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+/* --- mobile: topbar, stage, empty state, filmstrip --- */
+@media (max-width:640px){
+  body[data-screen="meeting"] .topbar{ flex-wrap:nowrap; gap:8px; padding:8px 10px; }
+  body[data-screen="meeting"] .topbar .room-name,
+  body[data-screen="meeting"] .topbar .user-chip,
+  body[data-screen="meeting"] .topbar .timer-badge,
+  body[data-screen="meeting"] .topbar .sync-badge,
+  body[data-screen="meeting"] .topbar .goldb,
+  body[data-screen="meeting"] .topbar .room-project-chip{ display:none; }
+  body[data-screen="meeting"] .topbar .leave-btn span{ display:none; }
+  body[data-screen="meeting"] .topbar .leave-btn{ padding:6px 10px; }
+  body[data-screen="meeting"] .topbar .room-logo{ width:28px; height:28px; }
+  body[data-screen="meeting"] .topbar button.room-code-chip{ font-size:.8rem; padding:6px 10px; }
+  .people-status{ display:flex; }
+  .stage{ border-radius:16px; }
+  .stage-empty .empty-logo{ width:56px; height:56px; }
+  .stage-empty h1{ font-size:18px; }
+  .stage-empty .empty-who, .stage-empty .hint{ display:none; }
+  #emptyCamBtn{ display:none; }
+  .filmstrip{ flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
+  .filmstrip .tile{ width:72px; height:54px; }
+  .filmstrip .tile .tname{ font-size:.6rem; }
+  /* side panel as a bottom sheet */
+  #roomAside{ position:fixed; inset-inline:0; bottom:0; top:auto; z-index:60; width:100%; max-height:75vh; border-radius:20px 20px 0 0; box-shadow:0 -12px 40px rgba(0,0,0,.5); animation:sheetUp .25s ease; }
+  #roomAside .chat-log{ max-height:38vh; }
+  .sheet-handle{ display:block; }
+  body[data-screen="meeting"] #roomLayout.side-open ~ .side-backdrop{ display:block; }
+  @media (prefers-reduced-motion: reduce){ #roomAside, .more-sheet.open{ animation:none; } }
+}
+
 /* ===== FS-UI3-STEP1: landing/app separation — dashboard shell ===== */
 #dashboardView.hidden{ display:none; }
 .app-nav{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:10px 14px; margin:18px 0 20px; }

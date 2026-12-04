@@ -9,7 +9,8 @@
  * tabs of one browser) — NOT a DataChannel; the landing copy used to claim
  * DataChannel and was corrected in this sync. Drawing and in-browser
  * pointer control are REAL over the room channel in this build; the
- * "simulate teammate pointer" button stays a clearly-labelled local demo.
+ * The "simulate teammate pointer" demo button was removed in FS-UI3-STEP4
+ * (no simBtn in the user-facing UI anymore).
  * True OS-mouse control of another computer still needs a desktop app
  * (Phase 2) and is not claimed here.
  */
@@ -2806,6 +2807,11 @@
     var el = $("syncStatus");
     if (el) el.classList.toggle("on", !!on);
     if ($("syncStatusText")) $("syncStatusText").textContent = text;
+    var pel = $("peopleSyncStatus");
+    if (pel) pel.classList.toggle("on", !!on);
+    if ($("peopleSyncText")) $("peopleSyncText").textContent = text;
+    var pdot = $("peopleSessionDot");
+    if (pdot) pdot.className = "dot " + (on ? "rec" : "idle");
   }
     function peerStateText(p){
     var base = p.sharing ? 'يشارك شاشته الآن' : (p.cam ? 'الكاميرا شغالة' : 'يشاهد الشاشة');
@@ -4082,7 +4088,9 @@
     if (!t0) return;
     var s = Math.floor((Date.now()-t0)/1000), h = Math.floor(s/3600), m = Math.floor((s%3600)/60), ss = s%60;
     function p(n){ return (n<10?"0":"")+n; }
-    $("timer").textContent = (h>0 ? p(h)+":" : "") + p(m) + ":" + p(ss);
+    var _tt = (h>0 ? p(h)+":" : "") + p(m) + ":" + p(ss);
+    $("timer").textContent = _tt;
+    var _pt = $("peopleTimer"); if (_pt) _pt.textContent = _tt;
   }
   $("joinForm").addEventListener("submit", function(ev){
     ev.preventDefault();
@@ -5035,6 +5043,51 @@
     leaveRoom();
     $("createRoomBtn").textContent = fsmT("entry.create", "+ إنشاء غرفة جديدة برمز خاص");
   });
+
+  /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are
+     built from the real toolbar buttons (icon + label cloned), so the sheet
+     always matches the toolbar; tapping one clicks the real button. */
+  var MORE_BTNS = ["ptrBtn", "drawBtn", "clearBtn", "reactBtn", "peopleBtn", "chatBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
+  function buildMoreSheet(){
+    var grid = $("moreGrid"); if (!grid) return;
+    grid.innerHTML = "";
+    MORE_BTNS.forEach(function(id){
+      var src = $(id); if (!src) return;
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "more-action"; b.id = "more-" + id;
+      var ic = src.querySelector(".ic");
+      if (ic){
+        var icc = ic.cloneNode(true);
+        /* The chat icon carries its unread dot + id — strip both from the
+           clone (no duplicate ids; the sheet action needs no own dot). */
+        var _dot = icc.querySelector(".tbtn-dot"); if (_dot) _dot.remove();
+        icc.querySelectorAll("[id]").forEach(function(n){ n.removeAttribute("id"); });
+        b.appendChild(icc);
+      }
+      /* The label is the button's LAST element child (span:last-child would
+         match the chat unread dot inside .ic instead). */
+      var lb = src.lastElementChild;
+      if (lb && lb.tagName === "SPAN") b.appendChild(lb.cloneNode(true));
+      b.addEventListener("click", function(){
+        closeMoreSheet();
+        try { src.click(); } catch (e) {}
+      });
+      grid.appendChild(b);
+    });
+  }
+  function openMoreSheet(){
+    var s = $("moreSheet"); if (s) s.classList.add("open");
+    var bd = $("moreBackdrop"); if (bd) bd.classList.add("open");
+  }
+  function closeMoreSheet(){
+    var s = $("moreSheet"); if (s) s.classList.remove("open");
+    var bd = $("moreBackdrop"); if (bd) bd.classList.remove("open");
+  }
+  buildMoreSheet();
+  if ($("moreBtn")) $("moreBtn").addEventListener("click", openMoreSheet);
+  if ($("moreCloseBtn")) $("moreCloseBtn").addEventListener("click", closeMoreSheet);
+  if ($("moreBackdrop")) $("moreBackdrop").addEventListener("click", closeMoreSheet);
+  if ($("sideBackdrop")) $("sideBackdrop").addEventListener("click", closeSide);
 
   /* ---------- FS-UI3-STEP4: side panel tabs + toolbar panel buttons ---------- */
   ["people", "chat", "files", "host"].forEach(function(n){
