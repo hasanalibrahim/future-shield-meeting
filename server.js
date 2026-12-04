@@ -1,3 +1,4 @@
+/* FS-BATCH2-CLEAN-2026-12-03: reviewed and cleaned 2026-12-03 — normaliseProject drops non-http(s) links; static .. strip fixed; stored project ids validated with validId() before filesystem use. */
 /**
  * Future Shield Meeting — Signaling server
  * ==========================================
@@ -13,6 +14,21 @@
  * (see .env.example). Without TURN, some networks will fail to connect —
  * that is a network limitation, not a bug in the app.
  *
+ * FS-BATCH2-2026-12-03 — Workspace + files (Phase 1):
+ *  - Workspace API: GET/POST /api/workspace (projects + tasks + notes +
+ *    links + file METADATA only, stored in data/workspace.json).
+ *  - File API: POST /api/files (multipart upload, validated type/size),
+ *    GET /api/files/:id (preview/download), DELETE /api/files/:id,
+ *    DELETE /api/workspace/projects/:id. Files live in data/uploads/.
+ *  - HONEST LIMIT (Hasan was told this plainly): Railway's filesystem is
+ *    EPHEMERAL across redeploys, so uploaded files are NOT guaranteed
+ *    permanent yet. Project metadata also mirrors to the browser's
+ *    localStorage, but server files need object storage later (Phase 2).
+ *    The client shows this note under the Projects section.
+ *  - 'file-shared' / 'file-deleted' room messages are relayed like chat,
+ *    so everyone in the meeting refreshes the Shared Files panel.
+ *  - Roles seam unchanged: Owner > Company Admin/Manager > Host >
+ *    Participant — still Host-only here (isHost / handleHostCmd).
  * FS-BATCH1-2026-12-03 — what changed in this round:
  *  - Host role: the first non-companion member to join a room IS the host.
  *    The host admits people from the waiting room, mutes, kicks and can
@@ -72,6 +88,148 @@ const { WebSocketServer } = require('ws');
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+
+/* ---------- FS-BATCH2: Workspace store (Phase 1) ---------- */
+const DATA_DIR = path.join(__dirname, 'data');
+const WORKSPACE_FILE = path.join(DATA_DIR, 'workspace.json');
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+try { fs.mkdirSync(UPLOADS_DIR, { recursive: true }); } catch (e) {}
+/* Limits (Hasan, 3 Dec 2026 — enforced on server AND client):
+ * 10 MB per file, 50 MB per project, 20 files per project (Phase 1). */
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_PROJECT_BYTES = 50 * 1024 * 1024;
+const MAX_FILES_PER_PROJECT = 20;
+const ALLOWED_EXTS = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+  '.webp': 'image/webp', '.gif': 'image/gif', '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
+  '.zip': 'application/zip',
+};
+function emptyWorkspace() { return { version: 1, projects: [] }; }
+function normaliseProject(p) {
+  if (!p || typeof p !== 'object') return null;
+  if (typeof p.id !== 'string' || !p.id || typeof p.name !== 'string' || !p.name.trim()) return null;
+  return {
+    id: String(p.id).slice(0, 64),
+    name: String(p.name).slice(0, 120),
+    description: typeof p.description === 'string' ? p.description.slice(0, 500) : '',
+    color: typeof p.color === 'string' ? p.color.slice(0, 24) : 'gold',
+    system: p.system === true,
+    createdAt: typeof p.createdAt === 'number' ? p.createdAt : Date.now(),
+    createdBy: typeof p.createdBy === 'string' ? p.createdBy.slice(0, 60) : '',
+    updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : Date.now(),
+    tasks: Array.isArray(p.tasks) ? p.tasks.filter(t => t && typeof t.title === 'string').map(t => ({
+      id: String(t.id || '').slice(0, 64), title: String(t.title).slice(0, 200),
+      details: typeof t.details === 'string' ? t.details.slice(0, 1000) : '',
+      assignee: typeof t.assignee === 'string' ? t.assignee.slice(0, 60) : '',
+      status: ['todo', 'doing', 'done'].includes(t.status) ? t.status : 'todo',
+      due: typeof t.due === 'string' ? t.due.slice(0, 10) : '',
+      createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
+    })) : [],
+    notes: Array.isArray(p.notes) ? p.notes.filter(n => n && typeof n.text === 'string').map(n => ({
+      id: String(n.id || '').slice(0, 64), text: String(n.text).slice(0, 4000),
+      author: typeof n.author === 'string' ? n.author.slice(0, 60) : '',
+      createdAt: typeof n.createdAt === 'number' ? n.createdAt : Date.now(),
+      updatedAt: typeof n.updatedAt === 'number' ? n.updatedAt : Date.now(),
+    })) : [],
+    links: Array.isArray(p.links) ? p.links.filter(l => l && typeof l.url === 'string' && /^https?:\/\//i.test(l.url.trim())).map(l => ({
+      id: String(l.id || '').slice(0, 64), title: String(l.title || '').slice(0, 200),
+      url: String(l.url).slice(0, 2000),
+      createdAt: typeof l.createdAt === 'number' ? l.createdAt : Date.now(),
+    })) : [],
+    files: Array.isArray(p.files) ? p.files.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string').map(f => ({
+      id: String(f.id).slice(0, 64), name: String(f.name).slice(0, 200),
+      size: typeof f.size === 'number' ? f.size : 0,
+      type: typeof f.type === 'string' ? f.type.slice(0, 120) : '',
+      projectId: String(f.projectId || p.id).slice(0, 64),
+      uploader: typeof f.uploader === 'string' ? f.uploader.slice(0, 60) : '',
+      createdAt: typeof f.createdAt === 'number' ? f.createdAt : Date.now(),
+      url: '/api/files/' + String(f.id).slice(0, 64),
+    })) : [],
+  };
+}
+function loadWorkspace() {
+  try {
+    const raw = fs.readFileSync(WORKSPACE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.projects)) return emptyWorkspace();
+    return { version: 1, projects: parsed.projects.map(normaliseProject).filter(Boolean) };
+  } catch (e) { return emptyWorkspace(); }
+}
+function saveWorkspace(ws) {
+  const clean = { version: 1, projects: (ws.projects || []).map(normaliseProject).filter(Boolean) };
+  const tmp = WORKSPACE_FILE + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(clean), 'utf-8');
+  fs.renameSync(tmp, WORKSPACE_FILE);
+  return clean;
+}
+function safeFileName(name) {
+  let n = String(name || 'file').replace(/[\\/\0-\x1f\x7f]/g, '').replace(/\.\./g, '.').trim();
+  if (!n || n === '.' || n === '..') n = 'file';
+  return n.slice(0, 150);
+}
+function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id); }
+function readBody(req, limitBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0, tooLarge = false;
+    req.on('data', (c) => {
+      total += c.length;
+      /* Over the limit: keep DRAINING the body (do not store it) and answer
+         413 at 'end'. Destroying the socket here would leave the client
+         (curl / browser fetch) with an empty reply instead of the Arabic
+         error message — verified as a bug on 3 Dec 2026 (curl exit 52). */
+      if (total > limitBytes) { tooLarge = true; return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (tooLarge) reject(new Error('body-too-large'));
+      else resolve(Buffer.concat(chunks));
+    });
+    req.on('error', reject);
+  });
+}
+/* Minimal multipart parser (no dependency): returns { fields, file } where
+ * file = { filename, contentType, data: Buffer } or null. Binary-safe. */
+function parseMultipart(buf, boundary) {
+  const out = { fields: {}, file: null };
+  const bnd = Buffer.from('--' + boundary);
+  let pos = buf.indexOf(bnd);
+  while (pos !== -1) {
+    const headEnd = buf.indexOf(Buffer.from('\r\n\r\n'), pos);
+    if (headEnd === -1) break;
+    const head = buf.slice(pos, headEnd).toString('utf-8');
+    const dataStart = headEnd + 4;
+    let next = buf.indexOf(bnd, dataStart);
+    if (next === -1) break;
+    let dataEnd = next - 2; // strip trailing CRLF before boundary
+    if (dataEnd < dataStart) dataEnd = dataStart;
+    const data = buf.slice(dataStart, dataEnd);
+    const nameM = head.match(/name="([^"]*)"/);
+    const fileM = head.match(/filename="([^"]*)"/);
+    const typeM = head.match(/Content-Type:\s*([^\r\n;]+)/i);
+    if (nameM && fileM && fileM[1]) {
+      out.file = { fieldName: nameM[1], filename: fileM[1],
+                   contentType: (typeM && typeM[1].trim()) || 'application/octet-stream', data };
+    } else if (nameM) {
+      out.fields[nameM[1]] = data.toString('utf-8');
+    }
+    pos = next;
+    if (buf[pos + bnd.length] === 45 && buf[pos + bnd.length + 1] === 45) break; // -- at end
+  }
+  return out;
+}
+function projectBytes(ws, projectId) {
+  const p = ws.projects.find(x => x.id === projectId);
+  if (!p) return 0;
+  return p.files.reduce((n, f) => n + (f.size || 0), 0);
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -144,7 +302,7 @@ function sendJson(res, status, obj) {
   res.end(body);
 }
 
-const httpServer = http.createServer((req, res) => {
+const httpServer = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (url.pathname === '/health') {
@@ -159,9 +317,129 @@ const httpServer = http.createServer((req, res) => {
       const authed = validConfigToken(token, room);
       return sendJson(res, 200, { iceServers: iceServers(authed), turnConfigured });
     }
+    /* ---------- FS-BATCH2: Workspace + Files API ---------- */
+    if (url.pathname === '/api/workspace' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, workspace: loadWorkspace() });
+    }
+    if (url.pathname === '/api/workspace' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req, 5 * 1024 * 1024); } catch (e) {
+        return sendJson(res, 413, { ok: false, error: 'البيانات كبيرة جدًا — حد مساحة العمل 5MB.' });
+      }
+      let parsed;
+      try { parsed = JSON.parse(body.toString('utf-8')); } catch (e) {
+        return sendJson(res, 400, { ok: false, error: 'بيانات غير صالحة — أرسل JSON صحيح.' });
+      }
+      const ws = { version: 1, projects: Array.isArray(parsed.projects) ? parsed.projects : (parsed.workspace && Array.isArray(parsed.workspace.projects) ? parsed.workspace.projects : []) };
+      const saved = saveWorkspace(ws);
+      return sendJson(res, 200, { ok: true, workspace: saved });
+    }
+    if (url.pathname === '/api/files' && req.method === 'POST') {
+      const ct = req.headers['content-type'] || '';
+      const bm = ct.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+      if (!bm) return sendJson(res, 400, { ok: false, error: 'أرسل الملف بصيغة multipart/form-data.' });
+      let body;
+      try { body = await readBody(req, MAX_FILE_BYTES + 1024 * 1024); } catch (e) {
+        return sendJson(res, 413, { ok: false, error: 'الملف كبير جدًا — الحد الأقصى 10MB لكل ملف.' });
+      }
+      const parts = parseMultipart(body, (bm[1] || bm[2]).trim());
+      const projectId = String(parts.fields.projectId || '').slice(0, 64);
+      const uploader = String(parts.fields.uploader || 'عضو الفريق').slice(0, 60);
+      if (!validId(projectId)) return sendJson(res, 400, { ok: false, error: 'معرّف المشروع غير صالح.' });
+      if (!parts.file || !parts.file.data || parts.file.data.length === 0) {
+        return sendJson(res, 400, { ok: false, error: 'لم يصل أي ملف — جرّب مرة ثانية.' });
+      }
+      if (parts.file.data.length > MAX_FILE_BYTES) {
+        return sendJson(res, 413, { ok: false, error: 'الملف أكبر من 10MB — الحد الأقصى 10MB لكل ملف.' });
+      }
+      const origName = safeFileName(parts.file.filename);
+      const ext = path.extname(origName).toLowerCase();
+      if (!ALLOWED_EXTS[ext]) {
+        return sendJson(res, 400, { ok: false, error: 'نوع الملف غير مسموح: ' + (ext || 'بدون امتداد') + ' — المسموح: صور، PDF، Word، Excel، PowerPoint، نص، ZIP. الملفات التنفيذية (.exe وغيرها) محظورة.' });
+      }
+      const ws = loadWorkspace();
+      let proj = ws.projects.find(x => x.id === projectId);
+      if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+      if (proj.files.length >= MAX_FILES_PER_PROJECT) {
+        return sendJson(res, 413, { ok: false, error: 'وصل المشروع للحد الأقصى: 20 ملفًا. احذف ملفًا قديمًا حتى تضيف جديدًا.' });
+      }
+      if (projectBytes(ws, projectId) + parts.file.data.length > MAX_PROJECT_BYTES) {
+        return sendJson(res, 413, { ok: false, error: 'وصل المشروع للحد الأقصى: 50MB إجمالي. احذف ملفات قديمة حتى تضيف جديدًا.' });
+      }
+      const fileId = 'f' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+      const storedName = fileId + '-' + origName;
+      const projDir = path.join(UPLOADS_DIR, projectId);
+      try { fs.mkdirSync(projDir, { recursive: true }); } catch (e) {}
+      fs.writeFileSync(path.join(projDir, storedName), parts.file.data);
+      const meta = { id: fileId, name: origName, size: parts.file.data.length,
+        type: ALLOWED_EXTS[ext], projectId, uploader, createdAt: Date.now(), url: '/api/files/' + fileId };
+      proj.files.push(meta);
+      proj.updatedAt = Date.now();
+      saveWorkspace(ws);
+      return sendJson(res, 200, { ok: true, file: meta });
+    }
+    if (url.pathname.startsWith('/api/files/') && req.method === 'GET') {
+      const fileId = decodeURIComponent(url.pathname.slice('/api/files/'.length)).split('/')[0];
+      if (!validId(fileId)) return sendJson(res, 400, { ok: false, error: 'معرّف ملف غير صالح.' });
+      const ws = loadWorkspace();
+      let found = null, proj = null;
+      for (const p of ws.projects) { const f = p.files.find(x => x.id === fileId); if (f) { found = f; proj = p; break; } }
+      if (!found) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود.' });
+      if (!validId(proj.id)) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود.' });
+      const dir = path.join(UPLOADS_DIR, proj.id);
+      let diskName = null;
+      try { diskName = fs.readdirSync(dir).find(n => n.startsWith(fileId + '-')); } catch (e) {}
+      if (!diskName) return sendJson(res, 404, { ok: false, error: 'ملف الملف مفقود من السيرفر — قد يكون ضاع عند إعادة النشر (التخزين مؤقت).' });
+      const filePath = path.join(dir, diskName);
+      const ext = path.extname(found.name).toLowerCase();
+      const mime = ALLOWED_EXTS[ext] || 'application/octet-stream';
+      const inline = (mime.startsWith('image/') || mime === 'application/pdf' || mime.startsWith('text/')) && url.searchParams.get('download') !== '1';
+      res.writeHead(200, {
+        'Content-Type': mime,
+        'Content-Disposition': (inline ? 'inline' : 'attachment') + '; filename*=UTF-8\'\'' + encodeURIComponent(found.name),
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Referrer-Policy': 'no-referrer',
+      });
+      fs.createReadStream(filePath).pipe(res);
+      return;
+    }
+    if (url.pathname.startsWith('/api/files/') && req.method === 'DELETE') {
+      const fileId = decodeURIComponent(url.pathname.slice('/api/files/'.length)).split('/')[0];
+      if (!validId(fileId)) return sendJson(res, 400, { ok: false, error: 'معرّف ملف غير صالح.' });
+      const ws = loadWorkspace();
+      let removed = false;
+      for (const p of ws.projects) {
+        const i = p.files.findIndex(x => x.id === fileId);
+        if (i !== -1) {
+          p.files.splice(i, 1); p.updatedAt = Date.now(); removed = true;
+          if (!validId(p.id)) break;
+          try {
+            const dir = path.join(UPLOADS_DIR, p.id);
+            const diskName = fs.readdirSync(dir).find(n => n.startsWith(fileId + '-'));
+            if (diskName) fs.unlinkSync(path.join(dir, diskName));
+          } catch (e) {}
+          break;
+        }
+      }
+      if (!removed) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود.' });
+      saveWorkspace(ws);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (url.pathname.startsWith('/api/workspace/projects/') && req.method === 'DELETE') {
+      const projId = decodeURIComponent(url.pathname.slice('/api/workspace/projects/'.length)).split('/')[0];
+      if (!validId(projId)) return sendJson(res, 400, { ok: false, error: 'معرّف مشروع غير صالح.' });
+      const ws = loadWorkspace();
+      const i = ws.projects.findIndex(x => x.id === projId);
+      if (i === -1) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+      ws.projects.splice(i, 1);
+      saveWorkspace(ws);
+      try { fs.rmSync(path.join(UPLOADS_DIR, projId), { recursive: true, force: true }); } catch (e) {}
+      return sendJson(res, 200, { ok: true });
+    }
     // Static files
     let rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
-    rel = rel.replace(/\\.\\./g, '');
+    rel = rel.replace(/\.\./g, '');
     const filePath = path.join(PUBLIC_DIR, rel);
     if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN' });
@@ -180,6 +458,7 @@ const httpServer = http.createServer((req, res) => {
     if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'server error' });
   }
 });
+
 
 // ---- Rooms / peers (in-memory only; no accounts, no recording) ----
 // rooms: Map<roomCode, { members: Map<peerId, peer>, waiting: Map<peerId, peer>,
@@ -306,6 +585,9 @@ wss.on('connection', (ws, req) => {
         peers: presenceList(roomCode).filter(p => p.id !== waitId),
         isHost: false, hostId: room.hostId, configToken: token,
       }));
+      // FS-BATCH2: same room-project notice as the direct 'joined' path —
+      // a waiter admitted by the host also needs the room's project.
+      if (room.projectId) w.ws.send(JSON.stringify({ type: 'room-project', projectId: room.projectId }));
     }
     broadcast(roomCode, waitId, { type: 'peer-joined', peer: { id: waitId, name: w.name, email: w.email, color: w.color, isHost: false } });
     console.log(`[admit] ${w.name} -> ${roomCode} (${room.members.size} in room)`);
@@ -419,6 +701,9 @@ wss.on('connection', (ws, req) => {
         return;
       }
       const room = getRoom(roomCode);
+      if (msg.projectId && typeof msg.projectId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(msg.projectId) && !room.projectId) {
+        room.projectId = msg.projectId; // FS-BATCH2: meeting started from a project
+      }
       const becomesHost = role !== 'companion' && !room.hostId;
       if (becomesHost) room.hostId = peerId;
       color = COLORS[room.members.size % COLORS.length];
@@ -430,6 +715,11 @@ wss.on('connection', (ws, req) => {
         peers: presenceList(roomCode).filter(p => p.id !== peerId),
         isHost: becomesHost, hostId: room.hostId, configToken: token,
       }));
+      // FS-BATCH2: tell the joiner which project this room belongs to, so a
+      // teammate who joins by typing the room code (not via "ابدأ اجتماع")
+      // still sees the room's files — the server is the source of truth for
+      // the room's project, set by the creator's join message above.
+      if (room.projectId) ws.send(JSON.stringify({ type: 'room-project', projectId: room.projectId }));
       // Tell everyone else — unless this joiner is an invisible companion.
       if (role !== 'companion') {
         broadcast(roomCode, peerId, { type: 'peer-joined', peer: { id: peerId, name, email, color, isHost: becomesHost } });
@@ -456,7 +746,7 @@ wss.on('connection', (ws, req) => {
     // track-info / renegotiate / cam-state / screen-state / mic-state /
     // hand / reaction.
     const relayKind = msg.type || msg.kind;
-    if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'hand', 'reaction', 'track-info', 'renegotiate-request'].includes(relayKind)) {
+    if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'hand', 'reaction', 'track-info', 'renegotiate-request', 'file-shared', 'file-deleted'].includes(relayKind)) {
       // Remember mic/hand state so presence lists stay truthful.
       if (relayKind === 'mic-state') { me.mic = !!msg.mic && !msg.muted; me.muted = !!msg.muted; }
       if (relayKind === 'hand') { me.hand = !!msg.raised; me.handAt = msg.raised ? Date.now() : 0; }

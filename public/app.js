@@ -1,3 +1,4 @@
+/* FS-BATCH2-CLEAN-2026-12-03: reviewed and cleaned 2026-12-03 — no changes (file was clean). */
 /* Future Shield Meeting — client (vanilla JS, no framework)
  * FS-ARTIFACT-SYNC-2026-12-02 — premium design ported from the Muse preview
  * artifact (build d53dd02c) into the real production repo.
@@ -74,6 +75,7 @@
 
   var user = { name: "", email: "" };
   var roomCode = "";
+  var activeProjectId = ""; // FS-BATCH2: project this meeting belongs to ("" = none)
   var shareStream = null, camStream = null, micStream = null, micOn = false;
   var pointerOn = false, drawOn = false, controlGranted = false, simRunning = false;
   /* In-browser pointer control (real, over the room channel): controlActive
@@ -2506,6 +2508,17 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  /* FS-BATCH2: human file size (Arabic UI): 850 B, 2.4 MB ... */
+  function fmtFileSize(n){
+    n = Number(n) || 0;
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace(/\.0$/, "") + " KB";
+    return (n / (1024 * 1024)).toFixed(1).replace(/\.0$/, "") + " MB";
+  }
+  /* FS-BATCH2: tiny inline SVG icons used where an emoji used to sit in
+     functional UI (tile mic state). Reactions keep their emoji (content). */
+  var MIC_SVG_ON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+  var MIC_SVG_OFF = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
 
   /* ---------- media state + visible failure alerts ---------- */
   var lastMediaAction = "";
@@ -2783,9 +2796,9 @@
     function peerStateText(p){
     var base = p.sharing ? 'يشارك شاشته الآن' : (p.cam ? 'الكاميرا شغالة' : 'يشاهد الشاشة');
     var bits = [base];
-    if (p.isHost) bits.push('👑 المضيف');
-    bits.push(p.mic ? '🎤 المايك مفتوح' : '🔇 المايك مكتوم');
-    if (p.hand) bits.push('✋ رافع يده');
+    if (p.isHost) bits.push('المضيف');
+    bits.push(p.mic ? 'المايك مفتوح' : 'المايك مكتوم');
+    if (p.hand) bits.push('رافع يده');
     return bits.join(' · ') + ' — متصل';
   }
   function renderPeers(){
@@ -2914,6 +2927,19 @@
       relayToOtherPeers(d, fromPeerId);
       return;
     }
+    if (d.type === "file-shared"){
+      /* FS-BATCH2: a teammate shared a file in this meeting — refresh the
+         Shared Files panel (via the Workspace hook) + show it in chat.
+         Own echo is already filtered above (d.from === clientId). */
+      fsmHook("file-shared", d);
+      if (d.file && d.file.name) addSystemMsg("أرفق " + (d.name || "مشارك") + " ملفًا: " + d.file.name + " (" + fmtFileSize(d.file.size || 0) + ")");
+      return;
+    }
+    if (d.type === "file-deleted"){
+      /* FS-BATCH2: a file was deleted from the project — refresh panels. */
+      fsmHook("file-deleted", d);
+      return;
+    }
     if (d.type === "pointer"){
       var phost = pointerHost();
       var prect = videoRectIn(phost.box, phost.video);
@@ -2998,7 +3024,7 @@
         peers[hk].handAt = d.raised ? (d.at || Date.now()) : 0;
         renderPeers();
         updateRemoteTileHand(hk);
-        if (d.raised) showToast("✋ " + (d.name || "مشارك") + " رفع يده");
+        if (d.raised) showToast((d.name || "مشارك") + " رفع يده");
       }
       return;
     }
@@ -3207,6 +3233,14 @@
       out = { type: "hand", cid: clientId, raised: !!msg.raised, at: msg.at || Date.now() };
     } else if (msg.type === "reaction"){
       out = { type: "reaction", cid: clientId, emoji: msg.emoji };
+    } else if (msg.type === "file-shared"){
+      /* FS-BATCH2: file events MUST travel over the server too — the
+         BroadcastChannel above only reaches tabs in the SAME browser, so
+         without this branch teammates on other devices never saw a file
+         shared live (they only got it on a later reload, from /api/workspace). */
+      out = { type: "file-shared", cid: clientId, file: msg.file, projectId: msg.projectId || "" };
+    } else if (msg.type === "file-deleted"){
+      out = { type: "file-deleted", cid: clientId, fileId: msg.fileId, projectId: msg.projectId || "" };
     } else {
       return;
     }
@@ -3267,6 +3301,19 @@
       if (isCompanion) Object.keys(peers).forEach(function(k){ wantAllFrom(k); });
       return;
     }
+    if (d.type === "room-project"){
+      /* FS-BATCH2: the server tells a joiner which project this room belongs
+         to (the creator joined via "ابدأ اجتماع"; we joined by typing the
+         room code, or were admitted from the waiting room). Set the active
+         project and re-run the room-enter hook so the project chip and the
+         Shared Files panel show this room's files. Idempotent: firing the
+         hook twice (once from enterRoom, once here) only re-renders. */
+      if (typeof d.projectId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.projectId)){
+        activeProjectId = d.projectId;
+        fsmHook("room-enter", { projectId: d.projectId });
+      }
+      return;
+    }
     if (d.type === "peer-joined"){
       var pj = d.peer || {};
       upsertServerPeer(pj.id, pj.name, false, pj);
@@ -3294,7 +3341,7 @@
     /* FS-BATCH1: host / waiting-room / host-command messages from the server. */
     if (d.type === "host"){
       isHost = true; refreshHostUI();
-      showToast("👑 صرت مضيف الغرفة — غادر المضيف السابق", "waiting");
+      showToast("صرت مضيف الغرفة — غادر المضيف السابق", "waiting");
       say("<strong>صرت مضيف الغرفة.</strong> تقدر تقبل الداخلين من غرفة الانتظار، وتكتم الكل أو تخرج مشاركًا من لوحة المضيف.");
       return;
     }
@@ -3324,7 +3371,7 @@
       waitingList[wp.id] = { name: wp.name || "مشارك", email: wp.email || "", full: !!d.full };
       renderWaitingList();
       playBell("waiting");
-      showToast("🔔 " + (wp.name || "مشارك") + " يطلب الدخول إلى الغرفة", "waiting");
+      showToast((wp.name || "مشارك") + " يطلب الدخول إلى الغرفة", "waiting");
       return;
     }
     if (d.type === "waiting-left"){
@@ -3340,7 +3387,7 @@
       return;
     }
     if (d.type === "host-muted-all"){
-      showToast("المضيف كتم الكل 🔇", "waiting");
+      showToast("المضيف كتم الكل", "waiting");
       return;
     }
     if (d.type === "kicked"){
@@ -3397,6 +3444,15 @@
       handleRoomData({ type: "chat", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", text: d.text || "", mid: d.mid, code: roomCode });
       return;
     }
+    if (d.type === "file-shared"){
+      /* FS-BATCH2: server-relayed file event (other transport than BC). */
+      handleRoomData({ type: "file-shared", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", file: d.file || null, projectId: d.projectId || "", code: roomCode });
+      return;
+    }
+    if (d.type === "file-deleted"){
+      handleRoomData({ type: "file-deleted", from: d.cid || d.from, fileId: d.fileId || "", projectId: d.projectId || "", code: roomCode });
+      return;
+    }
     if (d.type === "pointer"){
       handleRoomData({ type: "pointer", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", x: d.x, y: d.y, code: roomCode });
       return;
@@ -3448,7 +3504,7 @@
         pendingJoinRequest = false;
         wsSend({ type: "join-request", room: roomCode, name: user.name, email: user.email });
       } else {
-        wsSend({ type: "join", room: roomCode, name: user.name, email: user.email, role: isCompanion ? "companion" : "member" });
+        wsSend({ type: "join", room: roomCode, name: user.name, email: user.email, role: isCompanion ? "companion" : "member", projectId: activeProjectId || undefined });
       }
     };
     ws.onmessage = function(ev){
@@ -3654,7 +3710,7 @@
     a.autoplay = true; a.playsInline = true;
     var nm = document.createElement('div');
     nm.className = 'tname';
-    var micIc = document.createElement('span'); micIc.className = 'mic-ic'; micIc.textContent = '🔇';
+    var micIc = document.createElement('span'); micIc.className = 'mic-ic'; micIc.innerHTML = MIC_SVG_OFF;
     var nmTx = document.createElement('span'); nmTx.textContent = who || 'مشارك';
     nm.appendChild(micIc); nm.appendChild(nmTx);
     el.appendChild(v); el.appendChild(av); el.appendChild(a); el.appendChild(nm);
@@ -3668,7 +3724,7 @@
     var t = remotePeers[sid]; if (!t) return;
     var p = peers[sid] || {};
     var open = !!p.mic;
-    t.micEl.textContent = open ? '🎤' : '🔇';
+    t.micEl.innerHTML = open ? MIC_SVG_ON : MIC_SVG_OFF;
   }
   function updateRemoteTileHand(sid){
     var t = remotePeers[sid]; if (!t) return;
@@ -3677,7 +3733,7 @@
     var p = peers[sid] || {};
     if (p.hand){
       var b = document.createElement('span');
-      b.className = 'hand-badge'; b.textContent = '✋ رافع يده';
+      b.className = 'hand-badge'; b.textContent = 'رافع يده';
       t.el.appendChild(b);
     }
   }
@@ -3826,6 +3882,7 @@
   function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
   function enterRoom(name, email, code, opts){
     unlockAudio(); // FS-BELLFIX: still inside the join gesture call stack
+    if (opts && opts.projectId) activeProjectId = opts.projectId; // FS-BATCH2
     if (!(opts && opts.skipSync)){ selfEntryBellPlayed = false; audioBlockedHintShown = false; }
     user.name = name; user.email = email; roomCode = normalizeCode(code) || String(code || "").toUpperCase();
     /* Remember who I am, so the companion pop-out can rejoin the same room
@@ -3879,6 +3936,7 @@
     }
     say("<strong>أهلًا بيك، " + esc(name) + ".</strong> أنت داخل الغرفة <strong>" + esc(roomCode) + "</strong> وجاري ربطك بيها عبر الأجهزة — شارة «المزامنة» فوق تتحول لمتصلة أول ما يكتمل الربط. أي واحد يفتح نفس الرابط من موبايله أو كمبيوتره ويدخل بنفس الرمز <strong>" + esc(roomCode) + "</strong> يدخل هاي الغرفة نفسها، يظهر اسمه بقائمة المشاركين فورًا، وتشوفون شاشات بعض وتسمعون بعض. اضغط «شارك شاشتك» أو «الكاميرا» أو «المايك» وكلها توصل للبقية بنفس اللحظة.");
     addSystemMsg("انضم " + name + " إلى الغرفة " + roomCode + ".");
+    fsmHook("room-enter", { projectId: activeProjectId }); // FS-BATCH2: Workspace shows the room's project chip + files
   }
   function tickTimer(){
     if (!t0) return;
@@ -3965,7 +4023,7 @@
     var mb = $("meHostBadge");
     if (mb) mb.classList.toggle("hidden", !isHost);
     var hs = $("hostState");
-    if (hs) hs.textContent = isHost ? "👑 المضيف — متصل من هذا الجهاز" : "متصل من هذا الجهاز";
+    if (hs) hs.textContent = isHost ? "المضيف — متصل من هذا الجهاز" : "متصل من هذا الجهاز";
   }
   function sendHostCmd(cmd, to){
     if (!isHost){ say("هذه الصلاحية للمضيف فقط."); return; }
@@ -4102,6 +4160,7 @@
       window.history.replaceState(null, "", rest3 ? "?" + rest3 : window.location.pathname);
     } catch(e){}
     roomCode = "";
+    activeProjectId = ""; // FS-BATCH2
     isHost = false; hostId = ""; handRaised = false; micMuted = false; hostMuted = false;
     selfEntryBellPlayed = false; audioBlockedHintShown = false; // FS-BELLFIX
     waitingList = {};
@@ -4111,6 +4170,7 @@
     $("roomView").classList.remove("show");
     $("lobbyView").classList.remove("hidden");
     window.scrollTo(0, 0);
+    fsmHook("room-leave", {}); // FS-BATCH2: Workspace hides the room files panel
   }
   $("leaveBtn").addEventListener("click", leaveRoom);
 
@@ -4291,7 +4351,7 @@
     if (!tb) return;
     tb.classList.remove("idle");
     if (toolbarIdleT) clearTimeout(toolbarIdleT);
-    toolbarIdleT = setTimeout(function(){ tb.classList.add("idle"); }, 4000);
+    toolbarIdleT = setTimeout(function(){ if (!pointerOn && !drawOn) tb.classList.add("idle"); }, 4000);
   }
   document.addEventListener("mousemove", function(){ if (roomCode) wakeToolbar(); });
   document.addEventListener("touchstart", function(){ if (roomCode) wakeToolbar(); }, { passive: true });
@@ -4509,7 +4569,7 @@
   }
   function updateMicButton(){
     var on = micOn, muted = micMuted || hostMuted;
-    $("micBtnLabel").textContent = !on ? "المايك" : (muted ? "فك الكتم 🔇" : "كتم المايك");
+    $("micBtnLabel").textContent = !on ? "المايك" : (muted ? "فك الكتم" : "كتم المايك");
     $("micBtn").classList.toggle("active", on && !muted);
     $("micBtn").classList.toggle("off", !on || muted);
   }
@@ -4533,7 +4593,7 @@
     applyMicTrackState();
     updateMicButton();
     sendMicState();
-    if (hostMuted){ showToast("المضيف كتم مايكك 🔇", "waiting"); say("<strong>المضيف كتم مايكك.</strong> اضغط «فك الكتم» إذا أردت التكلم."); }
+    if (hostMuted){ showToast("المضيف كتم مايكك", "waiting"); say("<strong>المضيف كتم مايكك.</strong> اضغط «فك الكتم» إذا أردت التكلم."); }
   }
   /* Mic level: AnalyserNode on my own mic. The bar shows I am live; if I
      speak while muted, the "you are muted" warning appears. */
@@ -4560,7 +4620,7 @@
         if (warn) warn.classList.toggle("hidden", !(mutedNow && level > 0.22));
         if (mutedNow && level > 0.22 && Date.now() - lastMutedWarnAt > 8000){
           lastMutedWarnAt = Date.now();
-          showToast("⚠️ مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»", "waiting");
+          showToast("مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»", "waiting");
         }
       }, 200);
     } catch (e) { localAnalyser = null; }
@@ -4838,7 +4898,11 @@
     if (pointerOn) setPointer(false);
     if (drawOn){ drawOn = false; canvas.classList.remove("on"); $("drawBtn").classList.remove("active-gold"); }
     if (controlGranted || controlActive) $("revokeBtn").click();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    /* FS-BATCH2: guard the canvas context — if getContext("2d") ever returns
+       null (headless/jsdom, unusual WebView), leaving the room must still
+       work; an unguarded clearRect here used to throw and trap the user in
+       the room view before the lobby lines below ran. */
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     hideMediaAlert();
     updateMediaState();
   }
@@ -4852,10 +4916,10 @@
     handRaised = !handRaised;
     $("handBtn").classList.toggle("active-gold", handRaised);
     $("handBtn").setAttribute("aria-pressed", handRaised ? "true" : "false");
-    $("handBtnLabel").textContent = handRaised ? "إنزال اليد ✋" : "رفع اليد";
+    $("handBtnLabel").textContent = handRaised ? "إنزال اليد" : "رفع اليد";
     roomSend({ type: "hand", raised: handRaised, at: Date.now() });
     announcePresence();
-    say(handRaised ? "رفعت يدك ✋ — المضيف والفريق يشوفونها أول القائمة." : "نزلت يدك.");
+    say(handRaised ? "رفعت يدك — المضيف والفريق يشوفونها أول القائمة." : "نزلت يدك.");
   });
   document.querySelectorAll(".react-btn").forEach(function(btn){
     btn.addEventListener("click", function(){
@@ -4867,7 +4931,11 @@
   (function initBellBtn(){
     var b = $("bellBtn"); if (!b) return;
     function paint(){
-      b.textContent = soundsEnabled ? "🔔 الأصوات" : "🔕 الأصوات مكتومة";
+      /* FS-BATCH2: the bell icon is an inline SVG in the HTML now; only
+         the text label changes (textContent here used to wipe the SVG). */
+      var l = $("bellBtnLabel");
+      if (l) l.textContent = soundsEnabled ? "الأصوات" : "الأصوات مكتومة";
+      b.classList.toggle("muted", !soundsEnabled);
       b.setAttribute("aria-pressed", soundsEnabled ? "true" : "false");
     }
     paint();
@@ -4880,7 +4948,7 @@
   })();
   $("muteAllBtn").addEventListener("click", function(){
     sendHostCmd("mute-all");
-    showToast("أرسلت أمر كتم الكل 🔇");
+    showToast("أرسلت أمر كتم الكل");
   });
   $("endAllBtn").addEventListener("click", function(){
     if (!confirm("إنهاء الاجتماع للجميع؟ يخرج كل المشاركين وتنتهي الغرفة.")) return;
@@ -4926,4 +4994,60 @@
       if (pointerOn) setPointer(false);
     }
   });
+
+  /* ---------- FS-BATCH2: Workspace bridge ----------
+     app.js is a closed IIFE, so the Workspace module (public/workspace.js,
+     loaded after app.js) talks to the meeting through this small bridge.
+     It exposes ONLY what the Workspace needs: identity, room/project
+     state, room messaging, toasts, and starting a meeting from a project.
+     The bell, host, waiting-room and media code are NOT exposed here.
+     TODO Batch 2 Phase 2: members/permissions + Owner/Admin panel plug
+     into the roles seam (server isHost/handleHostCmd + brand.js), not here. */
+  function fsmHook(name, d){
+    try { var h = window.__fsmHooks && window.__fsmHooks[name]; if (typeof h === "function") h(d || {}); } catch (e) {}
+  }
+  function startProjectMeeting(projectId){
+    /* Called by the Workspace "ابدأ اجتماع" button. Reuses the exact
+       create-room flow: a fresh 8-char code, same host/waiting/bell rules.
+       If we already know the user's name+email (saved identity), enter
+       straight away; otherwise prefill the code, show the lobby entry
+       card and let the normal join form finish the job (the pending
+       project id is kept in activeProjectId and picked up by enterRoom). */
+    unlockAudio();
+    activeProjectId = projectId || "";
+    var code = genCode();
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem("tfs-identity") || "null"); } catch (e) {}
+    if (saved && saved.name && saved.email){
+      enterRoom(saved.name, saved.email, code, { projectId: projectId });
+      return;
+    }
+    var inCode = $("inCode");
+    if (inCode) inCode.value = code;
+    var ec = document.querySelector(".entry-card");
+    if (ec) ec.scrollIntoView({ behavior: "smooth", block: "center" });
+    var nm = $("inName"); if (nm) nm.focus();
+    showToast("اكتب اسمك وإيميلك ثم اضغط «ادخل الاجتماع» — الاجتماع مربوط بالمشروع المختار.");
+    say("بدء اجتماع من مشروع: رمز الغرفة الجديدة <strong>" + esc(code) + "</strong> جاهز — أكمل اسمك وإيميلك واضغط «ادخل الاجتماع».");
+  }
+  window.FSM = {
+    getUser: function(){ return { name: user.name, email: user.email }; },
+    getRoomCode: function(){ return roomCode; },
+    isInRoom: function(){ return !!roomCode; },
+    isHost: function(){ return isHost; },
+    getActiveProjectId: function(){ return activeProjectId; },
+    setActiveProjectId: function(id){ activeProjectId = id || ""; },
+    enterRoom: enterRoom,
+    leaveRoom: leaveRoom,
+    startProjectMeeting: startProjectMeeting,
+    roomSend: roomSend,
+    showToast: showToast,
+    say: say,
+    esc: esc,
+    addSystemMsg: addSystemMsg,
+    addChatMsg: addChatMsg,
+    fmtFileSize: fmtFileSize,
+    genCode: genCode
+  };
 })();
+

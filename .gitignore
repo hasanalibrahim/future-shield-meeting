@@ -1,4 +1,6 @@
+# FS-BATCH2-CLEAN-2026-12-03: reviewed and cleaned 2026-12-03 — no changes (file was clean).
 node_modules/
 .env
 *.log
 .DS_Store
+data/

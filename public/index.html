@@ -109,6 +109,98 @@
 
   </div>
 
+  <!-- ======= WORKSPACE / PROJECTS (FS-BATCH2 Phase 1) ======= -->
+  <section class="ws-section" id="wsSection" aria-label="مساحات العمل والمشاريع">
+    <div class="ws-head">
+      <div>
+        <h2>مساحات العمل / المشاريع</h2>
+        <p class="ws-sub">كل مشروع له غرفته الخاصة: ملفاته ومهامه وملاحظاته وروابطه — محفوظة بتاريخها وتبقى حتى تكمل الشغل، ولا تُحذف إلا بيدك.</p>
+      </div>
+      <button class="pill-btn gold" id="wsNewProjectBtn" type="button">+ مشروع جديد</button>
+    </div>
+    <div class="ws-tools">
+      <input id="wsSearch" type="search" placeholder="ابحث عن مشروع بالاسم أو الوصف…" aria-label="ابحث عن مشروع" />
+      <span class="ws-online" id="wsOnlineBadge">جارٍ الاتصال بالسيرفر…</span>
+    </div>
+    <p class="ws-note">ملاحظة: الملفات والمشاريع محفوظة على السيرفر الحالي — عند إعادة النشر قد تُفقد الملفات المرفوعة إذا لم ننقلها لتخزين دائم لاحقًا. بيانات المشاريع (الأسماء والمهام والملاحظات والروابط) محفوظة أيضًا على هذا الجهاز.</p>
+    <div class="ws-empty hidden" id="wsEmpty">
+      <div class="big">لا توجد مشاريع بعد</div>
+      <p>أنشئ أول مشروع لفريقك وابدأ بجمع ملفاته ومهامه في مكان واحد.</p>
+      <button class="pill-btn gold" id="wsEmptyNewBtn" type="button">+ أنشئ أول مشروع</button>
+    </div>
+    <div class="project-grid" id="projectsList"></div>
+    <div class="ws-more"><button class="mini-btn hidden" id="wsShowMoreBtn" type="button">عرض المزيد</button></div>
+    <div class="ws-form-card hidden" id="wsProjectFormCard">
+      <h3 id="wsProjectFormTitle">مشروع جديد</h3>
+      <div class="field"><label for="wsProjName">اسم المشروع *</label><input id="wsProjName" type="text" placeholder="مثال: حملة حلاقين — كانون الأول" maxlength="120" /></div>
+      <div class="field"><label for="wsProjDesc">وصف مختصر</label><input id="wsProjDesc" type="text" placeholder="شنو يضم هذا المشروع؟" maxlength="500" /></div>
+      <div class="field"><label>لون المشروع</label><div class="color-pick" id="wsColorPick" role="group" aria-label="لون المشروع"></div></div>
+      <div class="row"><button class="pill-btn gold" id="wsSaveProjectBtn" type="button">حفظ المشروع</button><button class="mini-btn" id="wsCancelProjectBtn" type="button">إلغاء</button></div>
+      <p class="err hidden" id="wsProjectFormErr"></p>
+    </div>
+  </section>
+
+  <!-- ======= PROJECT DETAIL (FS-BATCH2 Phase 1) ======= -->
+  <div id="projectView" class="hidden">
+    <button class="mini-btn" id="wsBackBtn" type="button">← رجوع للمشاريع</button>
+    <div class="ws-proj-head">
+      <div>
+        <h2 id="wsProjTitle"></h2>
+        <p id="wsProjDesc"></p>
+        <p class="ws-meta" id="wsProjMeta"></p>
+      </div>
+      <div class="row"><button class="pill-btn gold" id="wsProjStartBtn" type="button">ابدأ اجتماع</button></div>
+    </div>
+    <div class="ws-search-row"><input id="wsProjSearch" type="search" placeholder="ابحث داخل المشروع (ملفات، مهام، ملاحظات، روابط)…" aria-label="ابحث داخل المشروع" /></div>
+    <div class="ws-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="files" type="button" role="tab">الملفات <span class="count" id="wsTabFilesCount">0</span></button>
+      <button class="tab-btn" data-tab="tasks" type="button" role="tab">المهام <span class="count" id="wsTabTasksCount">0</span></button>
+      <button class="tab-btn" data-tab="notes" type="button" role="tab">الملاحظات <span class="count" id="wsTabNotesCount">0</span></button>
+      <button class="tab-btn" data-tab="links" type="button" role="tab">الروابط <span class="count" id="wsTabLinksCount">0</span></button>
+    </div>
+    <div class="ws-tab-panel" id="wsTab-files">
+      <div class="row"><button class="pill-btn gold" id="wsProjUploadBtn" type="button">إرفاق ملف</button><span class="ws-note" id="wsProjFilesNote">حد 10MB لكل ملف، 20 ملفًا و50MB لكل مشروع.</span></div>
+      <div class="file-list" id="wsProjFilesList"></div>
+      <p class="hint" id="wsProjFilesEmpty">لا توجد ملفات بعد — أرفق أول ملف لهذا المشروع.</p>
+    </div>
+    <div class="ws-tab-panel hidden" id="wsTab-tasks">
+      <form class="ws-add-form" id="wsTaskForm">
+        <input id="wsTaskTitle" type="text" placeholder="عنوان المهمة *" maxlength="200" />
+        <input id="wsTaskDetails" type="text" placeholder="تفاصيل (اختياري)" maxlength="1000" />
+        <input id="wsTaskAssignee" type="text" placeholder="المسؤول (اختياري)" maxlength="60" />
+        <input id="wsTaskDue" type="date" aria-label="تاريخ الاستحقاق" />
+        <select id="wsTaskStatus" aria-label="حالة المهمة"><option value="todo">قيد الانتظار</option><option value="doing">قيد التنفيذ</option><option value="done">مكتمل</option></select>
+        <button class="pill-btn gold" type="submit">أضف مهمة</button>
+      </form>
+      <div class="ws-filter-row" role="group" aria-label="تصفية المهام">
+        <button class="mini-btn active" data-filter="all" type="button">الكل</button>
+        <button class="mini-btn" data-filter="open" type="button">المفتوحة</button>
+        <button class="mini-btn" data-filter="done" type="button">المكتملة</button>
+        <span class="ws-progress" id="wsTaskProgress"></span>
+      </div>
+      <div id="wsTasksList"></div>
+      <p class="hint" id="wsTasksEmpty">لا توجد مهام بعد — أضف أول مهمة.</p>
+    </div>
+    <div class="ws-tab-panel hidden" id="wsTab-notes">
+      <form class="ws-add-form" id="wsNoteForm">
+        <textarea id="wsNoteText" placeholder="اكتب ملاحظة…" rows="3" maxlength="4000"></textarea>
+        <input id="wsNoteAuthor" type="text" placeholder="اسمك (اختياري)" maxlength="60" />
+        <button class="pill-btn gold" type="submit">أضف ملاحظة</button>
+      </form>
+      <div id="wsNotesList"></div>
+      <p class="hint" id="wsNotesEmpty">لا توجد ملاحظات بعد.</p>
+    </div>
+    <div class="ws-tab-panel hidden" id="wsTab-links">
+      <form class="ws-add-form" id="wsLinkForm">
+        <input id="wsLinkTitle" type="text" placeholder="عنوان الرابط" maxlength="200" />
+        <input id="wsLinkUrl" type="url" placeholder="https://…" dir="ltr" style="text-align:left" maxlength="2000" />
+        <button class="pill-btn gold" type="submit">أضف رابط</button>
+      </form>
+      <div id="wsLinksList"></div>
+      <p class="hint" id="wsLinksEmpty">لا توجد روابط بعد.</p>
+    </div>
+  </div>
+
   <!-- ======= ROOM ======= -->
   <div class="room-view" id="roomView">
     <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -124,6 +216,7 @@
         <img class="room-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="40" height="40" onerror="this.style.display='none'" />
         <span class="room-name">غرفة اجتماع — فريق Future Shield</span>
         <span class="room-code-chip" id="roomCodeChip">FS-000000</span>
+        <span class="room-project-chip hidden" id="roomProjectChip">المشروع: <b id="roomProjectName"></b> <button class="mini-btn" id="openProjectBtn" type="button">افتح المشروع</button></span>
       </div>
       <div class="badges">
         <span class="user-chip"><span class="avatar" id="userAvatar">؟</span><span id="userChipName">ضيف</span></span>
@@ -131,7 +224,7 @@
         <span class="badge"><span class="dot idle" id="sessionDot"></span> مدة الجلسة <span class="timer" id="timer">00:00</span></span>
         <span class="badge" id="syncBadge"><span class="sync-status" id="syncStatus"><span class="dot"></span><span id="syncStatusText">المزامنة: غير متصلة</span></span></span>
         <span class="badge goldb">بدون حد زمني — Unlimited</span>
-        <button class="leave-btn" id="bellBtn" type="button" aria-pressed="true" title="صوت الجرس عند دخول/خروج شخص">🔔 الأصوات</button>
+        <button class="leave-btn" id="bellBtn" type="button" aria-pressed="true" title="صوت الجرس عند دخول/خروج شخص"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg> <span id="bellBtnLabel">الأصوات</span></button>
         <button class="leave-btn" id="leaveBtn" type="button">خروج وتغيير الاسم</button>
       </div>
     </div>
@@ -255,8 +348,8 @@
             <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></span>
             <span id="micBtnLabel">المايك</span>
           </button>
-          <button class="tbtn" id="handBtn" type="button" aria-pressed="false">
-            <span class="ic">✋</span>
+          <button class="tbtn" id="handBtn" type="button" aria-pressed="false" aria-label="رفع اليد">
+            <span class="ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
             <span id="handBtnLabel">رفع اليد</span>
           </button>
           <button class="tbtn" id="ptrBtn" type="button" aria-pressed="false">
@@ -291,7 +384,7 @@
         <div class="mic-meter" id="micMeter">
           <span class="mic-meter-label">مستوى المايك</span>
           <span class="mic-meter-bar"><span id="micLevelFill"></span></span>
-          <span class="mic-warn hidden" id="micWarn">⚠️ مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»</span>
+          <span class="mic-warn hidden" id="micWarn">مايكك مطفي وأنت تتكلم — اضغط «فك الكتم»</span>
         </div>
         <p class="status-line" id="statusLine">جاهز.</p>
         <p class="p2p-note">الاتصال <strong>مباشر بين المتصفحين</strong>: الصوت والصورة والشاشة يمشون من جهاز لجهاز بتقنية WebRTC، والخادم وظيفته الربط والتعارف فقط — لا يمرّ به أي فيديو أو صوت ولا يُخزَّن شيء.</p>
@@ -302,7 +395,7 @@
           <h2>المشاركون <span class="count" id="partCount">1</span></h2>
           <div class="person">
             <div class="avatar" id="meAvatar">؟</div>
-            <div class="meta"><b id="meName">أنت</b> <span class="host-badge hidden" id="meHostBadge">👑 المضيف</span><span id="hostState">متصل من هذا الجهاز</span></div>
+            <div class="meta"><b id="meName">أنت</b> <span class="host-badge hidden" id="meHostBadge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 7 12l5-6.5L17 12l4.5-3.5L19.5 18h-15z"/><path d="M5 21h14"/></svg> المضيف</span><span id="hostState">متصل من هذا الجهاز</span></div>
             <span class="sdot"></span>
           </div>
           <div id="peersList"></div>
@@ -316,7 +409,7 @@
 
         <!-- FS-BATCH1: host panel — visible only to the room host. -->
         <div class="panel hidden" id="hostPanel">
-          <h2>👑 لوحة تحكم المضيف</h2>
+          <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 7 12l5-6.5L17 12l4.5-3.5L19.5 18h-15z"/><path d="M5 21h14"/></svg> لوحة تحكم المضيف</h2>
           <div class="host-actions">
             <button class="mini-btn" id="muteAllBtn" type="button">كتم الكل</button>
             <button class="mini-btn danger-mini" id="endAllBtn" type="button">إنهاء الاجتماع للجميع</button>
@@ -347,9 +440,21 @@
             <button class="react-btn" type="button" data-emoji="👏" aria-label="تصفيق">👏</button>
           </div>
           <form class="chat-form" id="chatForm">
+            <button class="attach-btn" id="attachBtn" type="button" aria-label="إرفاق ملف" title="إرفاق ملف (صور، PDF، Word، Excel، PowerPoint — حد 10MB)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
             <input id="chatInput" type="text" placeholder="اكتب رسالة للفريق…" autocomplete="off" />
             <button type="submit">إرسال</button>
           </form>
+          <input type="file" id="wsFileInput" multiple hidden />
+        </div>
+
+        <!-- FS-BATCH2 Phase 1: Shared Files — files of the meeting's project. -->
+        <div class="panel" id="filesPanel">
+          <h2>ملفات الغرفة <span class="count" id="roomFilesCount">0</span></h2>
+          <p class="hint" id="roomFilesHint">لا توجد ملفات مشتركة بعد في هذا الاجتماع — أرفق ملفًا وسيظهر هنا عند الجميع ويُحفظ في المشروع.</p>
+          <div class="file-list" id="roomFilesList"></div>
+          <div class="row">
+            <button class="mini-btn" id="roomUploadBtn" type="button">إرفاق ملف للغرفة</button>
+          </div>
         </div>
       </aside>
     </div>
@@ -414,5 +519,6 @@
   </script>
   <script src="brand.js"></script>
   <script src="app.js"></script>
+  <script src="workspace.js"></script>
 </body>
 </html>
