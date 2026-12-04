@@ -3878,6 +3878,47 @@
   }
   window.addEventListener("beforeunload", function(){ roomSend({ type: "leave" }); });
 
+  /* ---------- FS-UI3-STEP1: landing <-> dashboard separation ----------
+     The public landing (lobbyView) shows login + explanation ONLY. The
+     Workspace lives in dashboardView and is shown only after entry with
+     name + email. No Workspace data is fetched or rendered before entry —
+     workspace.js gates its boot behind window.__fsmWorkspace.enter(). */
+  function hideDashboard(){ var d = $("dashboardView"); if (d) d.classList.add("hidden"); }
+  function showDashboard(){
+    var lv = $("lobbyView"); if (lv) lv.classList.add("hidden");
+    var rv = $("roomView"); if (rv) rv.classList.remove("show");
+    var pv = $("projectView"); if (pv) pv.classList.add("hidden");
+    var d = $("dashboardView"); if (d) d.classList.remove("hidden");
+    var nm = user.name || "";
+    var av = $("dashUserAvatar"); if (av) av.textContent = nm.trim().charAt(0) || "؟";
+    var un = $("dashUserName"); if (un) un.textContent = nm || "ضيف";
+    try { if (window.__fsmWorkspace && window.__fsmWorkspace.enter) window.__fsmWorkspace.enter(); } catch (e) {}
+    window.scrollTo(0, 0);
+  }
+  function showLanding(){
+    hideDashboard();
+    var pv = $("projectView"); if (pv) pv.classList.add("hidden");
+    var lv = $("lobbyView"); if (lv) lv.classList.remove("hidden");
+    window.scrollTo(0, 0);
+  }
+  function logoutToLanding(){
+    try { if (window.__fsmWorkspace && window.__fsmWorkspace.leave) window.__fsmWorkspace.leave(); } catch (e) {}
+    showLanding();
+  }
+  function openWorkspaceFromLanding(){
+    unlockAudio();
+    var name = $("inName").value.trim();
+    var email = $("inEmail").value.trim();
+    var okName = fieldValid($("fName"), name.length >= 2);
+    var okEmail = fieldValid($("fEmail"), /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+    if (!(okName && okEmail)) return;
+    user.name = name; user.email = email;
+    var prevRoom = "";
+    try { var prev = JSON.parse(localStorage.getItem("tfs-identity") || "null"); if (prev && prev.room) prevRoom = prev.room; } catch (e) {}
+    try { localStorage.setItem("tfs-identity", JSON.stringify({ name: name, email: email, room: prevRoom })); } catch (e) {}
+    showDashboard();
+  }
+
   /* ---------- join flow ---------- */
   function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
   function enterRoom(name, email, code, opts){
@@ -3914,6 +3955,7 @@
     }
     updateMediaState();
     $("lobbyView").classList.add("hidden");
+    hideDashboard();
     $("roomView").classList.add("show");
     window.scrollTo(0, 0);
     fitCanvas();
@@ -3963,6 +4005,15 @@
     var okCode = fieldValid($("fCode"), normalizeCode(code).length >= 4);
     if (okName && okEmail && okCode) enterRoom(name, email, normalizeCode(code));
   });
+  /* FS-UI3-STEP1: dashboard navigation + Workspace entry path. */
+  var owb = $("openWorkspaceBtn");
+  if (owb) owb.addEventListener("click", openWorkspaceFromLanding);
+  var dlb = $("dashLogoutBtn");
+  if (dlb) dlb.addEventListener("click", logoutToLanding);
+  var dnb = $("dashNewMeetingBtn");
+  if (dnb) dnb.addEventListener("click", function(){ showLanding(); var nm = $("inName"); if (nm) nm.focus(); });
+  var dpb = $("dashProjectsBtn");
+  if (dpb) dpb.addEventListener("click", showDashboard);
   /* Lobby toggle: direct join (I have the code) <-> request entry (no code). */
   $("requestEntryBtn").addEventListener("click", function(){
     unlockAudio(); // FS-BELLFIX
@@ -4071,6 +4122,7 @@
     wv.classList.remove("hidden");
     $("roomView").classList.add("show", "waiting-only");
     $("lobbyView").classList.add("hidden");
+    hideDashboard();
   }
   function hideWaitingView(){
     var wv = $("waitingView"); if (wv) wv.classList.add("hidden");
@@ -4081,6 +4133,7 @@
     hideWaitingView();
     stopMeshRoom();
     $("roomView").classList.remove("show");
+    hideDashboard();
     $("lobbyView").classList.remove("hidden");
     roomCode = "";
     window.scrollTo(0, 0);
@@ -4168,6 +4221,7 @@
     hideWaitingView();
     refreshHostUI();
     $("roomView").classList.remove("show");
+    hideDashboard();
     $("lobbyView").classList.remove("hidden");
     window.scrollTo(0, 0);
     fsmHook("room-leave", {}); // FS-BATCH2: Workspace hides the room files panel
@@ -5022,6 +5076,7 @@
       enterRoom(saved.name, saved.email, code, { projectId: projectId });
       return;
     }
+    showLanding();
     var inCode = $("inCode");
     if (inCode) inCode.value = code;
     var ec = document.querySelector(".entry-card");
@@ -5031,6 +5086,9 @@
     say("بدء اجتماع من مشروع: رمز الغرفة الجديدة <strong>" + esc(code) + "</strong> جاهز — أكمل اسمك وإيميلك واضغط «ادخل الاجتماع».");
   }
   window.FSM = {
+    showDashboard: showDashboard,
+    showLanding: showLanding,
+    logoutToLanding: logoutToLanding,
     getUser: function(){ return { name: user.name, email: user.email }; },
     getRoomCode: function(){ return roomCode; },
     isInRoom: function(){ return !!roomCode; },

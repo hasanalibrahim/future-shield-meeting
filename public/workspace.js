@@ -358,10 +358,16 @@
 
   /* ---------- project detail view ---------- */
   function showLobby(){
+    /* FS-UI3-STEP1: "back to projects" now means the dashboard, never the
+       public landing — the Workspace lives behind entry. */
     var pv = $("projectView"); if (pv) pv.classList.add("hidden");
-    var lv = $("lobbyView"); if (lv) lv.classList.remove("hidden");
-    var rv = $("roomView"); if (rv) rv.classList.remove("show");
     openProjectId = "";
+    if (window.FSM && window.FSM.showDashboard){ window.FSM.showDashboard(); }
+    else {
+      var dv = $("dashboardView"); if (dv) dv.classList.remove("hidden");
+      var lv = $("lobbyView"); if (lv) lv.classList.add("hidden");
+      var rv = $("roomView"); if (rv) rv.classList.remove("show");
+    }
     renderProjects();
     window.scrollTo(0, 0);
   }
@@ -377,7 +383,10 @@
     taskFilter = "all";
     currentTab = "files";
     editingNoteId = "";
+    enterWorkspace();
     var lv = $("lobbyView"); if (lv) lv.classList.add("hidden");
+    var dv = $("dashboardView"); if (dv) dv.classList.remove("hidden");
+    var rv = $("roomView"); if (rv) rv.classList.remove("show");
     var pv = $("projectView"); if (pv) pv.classList.remove("hidden");
     renderProjectView();
     window.scrollTo(0, 0);
@@ -653,6 +662,7 @@
 
   /* ---------- room integration (hooks called by app.js) ---------- */
   function onRoomEnter(d){
+    enterWorkspace();
     try {
       currentRoomProjectId = (window.FSM && window.FSM.getActiveProjectId && window.FSM.getActiveProjectId()) || GENERAL_ID;
     } catch (e) { currentRoomProjectId = GENERAL_ID; }
@@ -700,6 +710,34 @@
     if (openProjectId === pid) renderProjectFiles();
     renderProjects();
   }
+  /* ---------- FS-UI3-STEP1: entry gate ----------
+     Nothing Workspace-related loads, renders or fetches before the user
+     enters (name + email) — the public landing must never show project
+     data. enterWorkspace() runs the old boot exactly once; leaveWorkspace()
+     clears the rendered list so a logged-out screen shows nothing. */
+  var wsEntered = false;
+  function enterWorkspace(){
+    if (wsEntered){ renderProjects(); return; }
+    wsEntered = true;
+    wsData = loadLocal();
+    ensureGeneralProject();
+    saveLocal();
+    renderProjects();
+    setOnline(false);
+    fetchServer();
+  }
+  function leaveWorkspace(){
+    wsEntered = false;
+    openProjectId = "";
+    var pl = $("projectsList"); if (pl) pl.innerHTML = "";
+    var pv = $("projectView"); if (pv) pv.classList.add("hidden");
+    var em = $("wsEmpty"); if (em) em.classList.add("hidden");
+  }
+  window.__fsmWorkspace = {
+    enter: enterWorkspace,
+    leave: leaveWorkspace,
+    isEntered: function(){ return wsEntered; }
+  };
   window.__fsmHooks = {
     "room-enter": onRoomEnter,
     "room-leave": onRoomLeave,
@@ -749,7 +787,9 @@
     wire("openProjectBtn", "click", function(){
       var pid = currentRoomProjectId;
       if (!pid) return;
-      if (!confirm("سيتم مغادرة الاجتماع — هل تريد المتابعة وفتح المشروع؟")) return;
+      var _p = getProject(pid);
+      var _pn = _p ? _p.name : "المشروع";
+      if (!confirm("ستغادر الاجتماع وتفتح مشروع «" + _pn + "». الاجتماع يبقى يعمل لبقية الفريق، لكنك ستخرج منه. هل تريد المتابعة؟")) return;
       try { if (window.FSM) window.FSM.leaveRoom(); } catch (e) {}
       openProject(pid);
     });
@@ -820,13 +860,9 @@
       renderLinks(); renderProjects();
     });
 
-    /* Boot: local first (instant), then server merge. */
-    wsData = loadLocal();
-    ensureGeneralProject();
-    saveLocal();
-    renderProjects();
-    setOnline(false);
-    fetchServer();
+    /* Boot (FS-UI3-STEP1): wiring only. Data boot (local + server merge)
+       is gated behind enterWorkspace() — it runs only after entry, so the
+       public landing never fetches or renders any Workspace data. */
   }
   if (document.readyState === "loading"){
     document.addEventListener("DOMContentLoaded", init);
