@@ -384,10 +384,13 @@
     currentTab = "files";
     editingNoteId = "";
     enterWorkspace();
-    var lv = $("lobbyView"); if (lv) lv.classList.add("hidden");
-    var dv = $("dashboardView"); if (dv) dv.classList.remove("hidden");
-    var rv = $("roomView"); if (rv) rv.classList.remove("show");
-    var pv = $("projectView"); if (pv) pv.classList.remove("hidden");
+    if (window.FSM && window.FSM.setScreen){ window.FSM.setScreen("project"); }
+    else {
+      var lv = $("lobbyView"); if (lv) lv.classList.add("hidden");
+      var dv = $("dashboardView"); if (dv) dv.classList.remove("hidden");
+      var rv = $("roomView"); if (rv) rv.classList.remove("show");
+      var pv = $("projectView"); if (pv) pv.classList.remove("hidden");
+    }
     renderProjectView();
     window.scrollTo(0, 0);
   }

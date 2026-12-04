@@ -759,3 +759,17 @@
 [data-theme="light"] .tbtn{ color:#4A5A73; }
 [data-theme="light"] .tbtn .ic{ color:#F2F5FA; }
 [data-theme="light"] .stage-name{ background:rgba(10,17,30,.85); color:#F2F5FA; }
+
+/* ===== FS-UI3-STEP3: one screen at a time — body[data-screen] is the router ===== */
+@keyframes screenFade{ from{ opacity:0; } to{ opacity:1; } }
+#lobbyView, #dashboardView, #projectView, #roomView, #waitingView{ animation:screenFade .2s ease; }
+body[data-screen="landing"] #dashboardView, body[data-screen="landing"] #roomView, body[data-screen="landing"] #waitingView{ display:none !important; }
+body[data-screen="dashboard"] #lobbyView, body[data-screen="dashboard"] #projectView, body[data-screen="dashboard"] #roomView, body[data-screen="dashboard"] #waitingView{ display:none !important; }
+body[data-screen="project"] #lobbyView, body[data-screen="project"] #roomView, body[data-screen="project"] #waitingView{ display:none !important; }
+body[data-screen="meeting"] #lobbyView, body[data-screen="meeting"] #dashboardView, body[data-screen="meeting"] #waitingView{ display:none !important; }
+body[data-screen="waiting"] #lobbyView, body[data-screen="waiting"] #dashboardView, body[data-screen="waiting"] #roomView{ display:none !important; }
+/* The meeting / waiting screens are independent: no landing brand, no footer. */
+body[data-screen="meeting"] footer, body[data-screen="waiting"] footer{ display:none; }
+body[data-screen="meeting"] .brand, body[data-screen="waiting"] .brand{ display:none; }
+.waiting-room{ color:var(--ink-soft); font-size:.92rem; margin:12px 0 0; }
+.waiting-room b{ color:var(--ink); font-family:ui-monospace, Menlo, monospace; letter-spacing:.08em; }

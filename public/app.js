@@ -3888,10 +3888,7 @@
      workspace.js gates its boot behind window.__fsmWorkspace.enter(). */
   function hideDashboard(){ var d = $("dashboardView"); if (d) d.classList.add("hidden"); }
   function showDashboard(){
-    var lv = $("lobbyView"); if (lv) lv.classList.add("hidden");
-    var rv = $("roomView"); if (rv) rv.classList.remove("show");
-    var pv = $("projectView"); if (pv) pv.classList.add("hidden");
-    var d = $("dashboardView"); if (d) d.classList.remove("hidden");
+    setScreen("dashboard");
     var nm = user.name || "";
     var av = $("dashUserAvatar"); if (av) av.textContent = nm.trim().charAt(0) || "؟";
     var un = $("dashUserName"); if (un) un.textContent = nm || "ضيف";
@@ -3899,9 +3896,7 @@
     window.scrollTo(0, 0);
   }
   function showLanding(){
-    hideDashboard();
-    var pv = $("projectView"); if (pv) pv.classList.add("hidden");
-    var lv = $("lobbyView"); if (lv) lv.classList.remove("hidden");
+    setScreen("landing");
     window.scrollTo(0, 0);
   }
   function logoutToLanding(){
@@ -3920,6 +3915,22 @@
     try { var prev = JSON.parse(localStorage.getItem("tfs-identity") || "null"); if (prev && prev.room) prevRoom = prev.room; } catch (e) {}
     try { localStorage.setItem("tfs-identity", JSON.stringify({ name: name, email: email, room: prevRoom })); } catch (e) {}
     showDashboard();
+  }
+
+  /* ---------- FS-UI3-STEP3: one screen at a time ----------
+     body[data-screen] is the single router (landing|dashboard|project|
+     meeting|waiting). CSS enforces that only that screen is visible, so a
+     stale class can never leak a second screen. The waiting room is its own
+     screen now (waitingView lives at top level, not inside roomView). */
+  function setScreen(name){
+    document.body.setAttribute("data-screen", name);
+    var lv = $("lobbyView"), dv = $("dashboardView"), pv = $("projectView"),
+        rv = $("roomView"), wv = $("waitingView");
+    if (lv) lv.classList.toggle("hidden", name !== "landing");
+    if (dv) dv.classList.toggle("hidden", name !== "dashboard" && name !== "project");
+    if (pv) pv.classList.toggle("hidden", name !== "project");
+    if (rv) rv.classList.toggle("show", name === "meeting");
+    if (wv) wv.classList.toggle("hidden", name !== "waiting");
   }
 
   /* ---------- join flow ---------- */
@@ -3957,9 +3968,7 @@
       $("testCamBtn").textContent = "اختبار الكاميرا قبل الدخول";
     }
     updateMediaState();
-    $("lobbyView").classList.add("hidden");
-    hideDashboard();
-    $("roomView").classList.add("show");
+    setScreen("meeting");
     window.scrollTo(0, 0);
     fitCanvas();
     t0 = Date.now();
@@ -4120,25 +4129,20 @@
   }
   function showWaitingView(msg, isFull){
     var wv = $("waitingView"); if (!wv) return;
-    $("waitingTitle").textContent = isFull ? "الغرفة ممتلئة…" : "بانتظار موافقة المضيف…";
-    $("waitingText").textContent = msg || "أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.";
-    wv.classList.remove("hidden");
-    $("roomView").classList.add("show", "waiting-only");
-    $("lobbyView").classList.add("hidden");
-    hideDashboard();
+    $("waitingTitle").textContent = fsmT(isFull ? "wait.full" : "wait.title", isFull ? "الغرفة ممتلئة…" : "بانتظار موافقة المضيف…");
+    $("waitingText").textContent = msg || fsmT("wait.text", "أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.");
+    var wrc = $("waitingRoomCode"); if (wrc) wrc.textContent = roomCode || "";
+    setScreen("waiting");
   }
   function hideWaitingView(){
     var wv = $("waitingView"); if (wv) wv.classList.add("hidden");
-    $("roomView").classList.remove("waiting-only");
   }
   function cancelWaiting(){
     selfEntryBellPlayed = false; audioBlockedHintShown = false; // FS-BELLFIX
     hideWaitingView();
     stopMeshRoom();
-    $("roomView").classList.remove("show");
-    hideDashboard();
-    $("lobbyView").classList.remove("hidden");
     roomCode = "";
+    setScreen("landing");
     window.scrollTo(0, 0);
   }
   function handleAdmitted(d){
@@ -4223,9 +4227,7 @@
     var _toasts = $("toasts"); if (_toasts) _toasts.innerHTML = "";
     hideWaitingView();
     refreshHostUI();
-    $("roomView").classList.remove("show");
-    hideDashboard();
-    $("lobbyView").classList.remove("hidden");
+    setScreen("landing");
     window.scrollTo(0, 0);
     fsmHook("room-leave", {}); // FS-BATCH2: Workspace hides the room files panel
   }
@@ -5089,6 +5091,7 @@
     say("بدء اجتماع من مشروع: رمز الغرفة الجديدة <strong>" + esc(code) + "</strong> جاهز — أكمل اسمك وإيميلك واضغط «ادخل الاجتماع».");
   }
   window.FSM = {
+    setScreen: setScreen,
     showDashboard: showDashboard,
     showLanding: showLanding,
     logoutToLanding: logoutToLanding,

@@ -19,7 +19,7 @@
 
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-screen="landing">
 <div class="wrap">
 
   <!-- ======= brand ======= -->
@@ -245,16 +245,19 @@
   </div>
   </div><!-- /dashboardView -->
 
-  <!-- ======= ROOM ======= -->
-  <div class="room-view" id="roomView">
-    <div class="toasts" id="toasts" aria-live="polite"></div>
+  <!-- ======= WAITING (FS-UI3-STEP3) — its own screen, not inside the room ======= -->
     <div class="waiting-view hidden" id="waitingView">
       <div class="waiting-card">
         <div class="big" id="waitingTitle" data-i18n="wait.title">بانتظار موافقة المضيف…</div>
         <p id="waitingText" data-i18n="wait.text">أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.</p>
+        <p class="waiting-room">الغرفة: <b id="waitingRoomCode" dir="ltr">FS-000000</b></p>
         <button class="pill-btn" id="waitingCancelBtn" type="button" data-i18n="wait.cancel">إلغاء الطلب والرجوع</button>
       </div>
     </div>
+
+  <!-- ======= ROOM ======= -->
+  <div class="room-view" id="roomView">
+    <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="topbar">
       <div class="room-id">
         <img class="room-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="40" height="40" onerror="this.style.display='none'" />
