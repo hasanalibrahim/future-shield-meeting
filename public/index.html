@@ -535,13 +535,13 @@
 
   <div class="presenter-panel hidden" id="presenterPanel" aria-label="لوحة المشارِك">
     <div class="presenter-head" id="presenterHead">
-      <span class="presenter-title"><span class="live-dot"></span> أنت تشارك الآن</span>
+      <span class="presenter-title"><span class="live-dot"></span> <span data-i18n="presenter.title">أنت تشارك الآن</span></span>
       <span class="presenter-head-btns">
         <button class="mini-btn" id="presenterCollapseBtn" type="button" aria-label="تصغير أو تكبير اللوحة">—</button>
       </span>
     </div>
     <div class="presenter-body" id="presenterBody">
-      <video class="presenter-share" id="presenterShareVideo" autoplay playsinline muted></video>
+      <div class="presenter-share-wrap" id="presenterShareWrap"><video class="presenter-share" id="presenterShareVideo" autoplay playsinline muted></video><canvas class="presenter-draw" id="presenterDrawCanvas"></canvas></div>
       <div class="presenter-row">
         <video class="presenter-cam" id="presenterCamVideo" autoplay playsinline muted></video>
         <div class="presenter-who">
@@ -549,11 +549,11 @@
           <div class="presenter-chips" id="presenterChips"></div>
         </div>
       </div>
-      <p class="presenter-note">هذه معاينة لما يراه زميلك الآن. إذا انتقلت إلى تطبيق آخر، اضغط «نافذة عائمة» لتبقى الشاشة ظاهرة أمامك.</p>
+      <p class="presenter-note" data-i18n="presenter.note">هذه شاشتك كما يراها زملاؤك، ومؤشرهم ورسمهم يظهران عليها هنا. إذا انتقلت إلى تطبيق آخر، اضغط «نافذة عائمة» لتبقى ظاهرة أمامك.</p>
       <div class="presenter-actions">
-        <button class="mini-btn danger-mini" id="presenterStopBtn" type="button">إيقاف المشاركة</button>
-        <button class="mini-btn" id="presenterPipBtn" type="button">نافذة عائمة</button>
-        <button class="mini-btn" id="presenterPopoutBtn" type="button">نافذة مرافقة</button>
+        <button class="mini-btn danger-mini" id="presenterStopBtn" type="button" data-i18n="presenter.stop">إيقاف المشاركة</button>
+        <button class="mini-btn" id="presenterPipBtn" type="button" data-i18n="presenter.float">نافذة عائمة</button>
+        <button class="mini-btn" id="presenterPopoutBtn" type="button" data-i18n="presenter.companion">نافذة مرافقة</button>
       </div>
       <p class="presenter-status" id="presenterStatus" aria-live="polite"></p>
     </div>

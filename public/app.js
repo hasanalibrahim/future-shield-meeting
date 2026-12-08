@@ -3008,11 +3008,13 @@
       var tx = dr.left + (d.to.x || 0) * dr.width, ty = dr.top + (d.to.y || 0) * dr.height;
       ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
       ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
+      presenterDrawSegment(d);
       return;
     }
     if (d.type === "draw-clear"){
       if (d.mid){ if (seenDraw[d.mid]) return; seenDraw[d.mid] = 1; }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      clearPresenterDraw();
       return;
     }
     if (d.type === "control-request"){
@@ -4391,12 +4393,35 @@
      the video's actually-displayed rectangle (letterbox-corrected), so a
      pointer lands on the exact same spot of the same screen on both sides,
      in both directions, with the owner's name and color. */
+  function presenterDrawSegment(d){
+    var wrap = $("presenterShareWrap"), pc = $("presenterDrawCanvas");
+    if (!wrap || !pc || !shareStream) return;
+    var w = wrap.clientWidth || 0, h = wrap.clientHeight || 0;
+    if (!w || !h) return;
+    if (pc.width !== w || pc.height !== h){ pc.width = w; pc.height = h; }
+    var r = videoRectIn(wrap, $("presenterShareVideo"));
+    var pctx = pc.getContext("2d"); if (!pctx) return;
+    pctx.strokeStyle = "#e3c878"; pctx.lineWidth = 2.5; pctx.lineCap = "round"; pctx.lineJoin = "round";
+    pctx.beginPath();
+    pctx.moveTo(r.left + (d.from2.x || 0) * r.width, r.top + (d.from2.y || 0) * r.height);
+    pctx.lineTo(r.left + (d.to.x || 0) * r.width, r.top + (d.to.y || 0) * r.height);
+    pctx.stroke();
+  }
+  function clearPresenterDraw(){
+    var pc = $("presenterDrawCanvas");
+    if (pc){ var pctx = pc.getContext("2d"); if (pctx) pctx.clearRect(0, 0, pc.width, pc.height); }
+  }
   function pointerHost(){
     /* FS-ZOOM-2026-12-02: pointers live INSIDE #stageInner (the scaled
        layer), so their px coordinates are in the inner box's unscaled
        coordinate system and scale visually with the zoom. */
     if (remoteShareStream) return { box: stageInner, video: $("remoteVideo") };
-    if (shareStream) return { box: $("tileMyShare"), video: shareVideo };
+    if (shareStream){
+      var _pp = $("presenterPanel"), _pw = $("presenterShareWrap");
+      if (_pp && _pw && !_pp.classList.contains("hidden") && !_pp.classList.contains("collapsed"))
+        return { box: _pw, video: $("presenterShareVideo") };
+      return { box: $("tileMyShare"), video: shareVideo };
+    }
     return { box: stageInner, video: null };
   }
   function layoutPointers(){
@@ -4656,6 +4681,7 @@
     var panel = $("presenterPanel");
     panel.classList.toggle("collapsed");
     $("presenterCollapseBtn").textContent = panel.classList.contains("collapsed") ? "+" : "—";
+    layoutPointers();
   });
   $("presenterPipBtn").addEventListener("click", function(){
     var v = $("presenterShareVideo");
@@ -5001,6 +5027,7 @@
   });
   $("clearBtn").addEventListener("click", function(){
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    clearPresenterDraw();
     roomSend({ type: "draw-clear", mid: clientId + "-clear-" + Date.now() });
     say(fsmT("mtg.s_drawCleared", "تم مسح الرسم من الشاشة — عندك وعند زملائك."));
   });

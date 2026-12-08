@@ -1122,3 +1122,8 @@ body[data-screen="meeting"] #roomAside{ height:100%; max-height:none; top:auto; 
   .presenter-panel{ inset-inline-start:12px; bottom:96px; width:min(300px,calc(100vw - 24px)); max-height:calc(100dvh - 170px); }
 }
 body.popout .stage{ height:auto; min-height:0; }
+
+.presenter-share-wrap{ position:relative; border-radius:10px; overflow:hidden; background:var(--stage-solid); }
+.presenter-share-wrap .presenter-share{ border-radius:0; }
+.presenter-draw{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:7; }
+.presenter-share-wrap .ptr{ z-index:8; }
