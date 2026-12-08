@@ -463,7 +463,7 @@
     var p = getProject(openProjectId);
     if (!p){ showLobby(); return; }
     $("wsProjTitle").textContent = p.name;
-    $("wsProjDesc").textContent = p.description || wsT("ws.projDescEmpty", "بدون وصف.");
+    $("wsProjDescText").textContent = p.description || wsT("ws.projDescEmpty", "بدون وصف.");
     $("wsProjMeta").textContent = p.createdBy
       ? wsTf("ws.projMetaBy", "أُنشئ: {created} · بواسطة {by} · آخر نشاط: {updated}", { created: fmtDate(p.createdAt), by: p.createdBy, updated: fmtDate(p.updatedAt || p.createdAt) })
       : wsTf("ws.projMeta", "أُنشئ: {created} · آخر نشاط: {updated}", { created: fmtDate(p.createdAt), updated: fmtDate(p.updatedAt || p.createdAt) });
@@ -840,7 +840,7 @@
     ["projectsList","wsProjFilesList","wsTasksList","wsNotesList","wsLinksList","roomFilesList"].forEach(function(id){
       var el = $(id); if (el) el.innerHTML = "";
     });
-    ["wsProjTitle","wsProjDesc","wsProjMeta","wsProjectCount","roomFilesCount"].forEach(function(id){
+    ["wsProjTitle","wsProjDescText","wsProjMeta","wsProjectCount","roomFilesCount"].forEach(function(id){
       var el = $(id); if (el) el.textContent = id === "roomFilesCount" ? "0" : "";
     });
     var pv = $("projectView"); if (pv) pv.classList.add("hidden");

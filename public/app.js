@@ -2589,6 +2589,7 @@
     var sharing = !!shareStream;
     panel.classList.toggle("hidden", !sharing);
     if (!sharing){
+      panel.style.left = ""; panel.style.top = ""; panel.style.right = ""; panel.style.bottom = "";
       var pv = $("presenterShareVideo"); if (pv) pv.srcObject = null;
       var pc = $("presenterCamVideo"); if (pc) pc.srcObject = null;
       return;
@@ -3419,7 +3420,7 @@
       renderWaitingList();
       playBell("waiting");
       showToast(fsmTf("mtg.t_waitingReq", (wp.name || "مشارك") + " يطلب الدخول إلى الغرفة", { name: (wp.name || "مشارك") }), "waiting");
-      if (isHost) openSideTab("host");
+      if (isHost && window.innerWidth > 640) openSideTab("host");
       return;
     }
     if (d.type === "waiting-left"){
