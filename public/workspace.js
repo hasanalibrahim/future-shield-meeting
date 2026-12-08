@@ -693,7 +693,12 @@
     var files = p ? (p.files || []).slice().sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); }) : [];
     $("roomFilesCount").textContent = String(files.length);
     var hint = $("roomFilesHint");
-    if (hint) hint.style.display = files.length ? "none" : "";
+    if (hint){
+      hint.style.display = "";
+      hint.textContent = (p && currentRoomProjectId && currentRoomProjectId !== GENERAL_ID)
+        ? wsTf("ws.roomFilesDestProject", "ملفات هذا الاجتماع تُحفظ في مشروع «{name}».", { name: p.name })
+        : wsT("ws.roomFilesDestGeneral", "ملفات هذا الاجتماع تُحفظ في «ملفات الاجتماعات».");
+    }
     files.forEach(function(f){ list.appendChild(fileRow(f, p)); });
   }
   function uploadFiles(fileList, projectId){
@@ -831,13 +836,21 @@
   function leaveWorkspace(){
     wsEntered = false;
     openProjectId = "";
-    var pl = $("projectsList"); if (pl) pl.innerHTML = "";
+    currentRoomProjectId = "";
+    ["projectsList","wsProjFilesList","wsTasksList","wsNotesList","wsLinksList","roomFilesList"].forEach(function(id){
+      var el = $(id); if (el) el.innerHTML = "";
+    });
+    ["wsProjTitle","wsProjDesc","wsProjMeta","wsProjectCount","roomFilesCount"].forEach(function(id){
+      var el = $(id); if (el) el.textContent = id === "roomFilesCount" ? "0" : "";
+    });
     var pv = $("projectView"); if (pv) pv.classList.add("hidden");
     var em = $("wsEmpty"); if (em) em.classList.add("hidden");
+    var chip = $("roomProjectChip"); if (chip) chip.classList.add("hidden");
   }
   window.__fsmWorkspace = {
     enter: enterWorkspace,
     leave: leaveWorkspace,
+    openProject: openProject,
     isEntered: function(){ return wsEntered; }
   };
   window.__fsmHooks = {
@@ -892,8 +905,7 @@
       var _p = getProject(pid);
       var _pn = _p ? _p.name : "المشروع";
       if (!confirm(wsTf("ws.openProjectConfirm", "ستغادر الاجتماع وتفتح مشروع «{name}». الاجتماع يبقى يعمل لبقية الفريق، لكنك ستخرج منه. هل تريد المتابعة؟", { name: _pn }))) return;
-      try { if (window.FSM) window.FSM.leaveRoom(); } catch (e) {}
-      openProject(pid);
+      try { if (window.FSM) window.FSM.leaveRoom({ returnTo: "project", returnProjectId: pid }); } catch (e) { openProject(pid); }
     });
     wire("wsFilterAll", "click", function(){ lobbyFilter = "all"; setLobbyFilterActive("wsFilterAll"); shownCount = PAGE_SIZE; renderProjects(); });
     wire("wsFilterRecent", "click", function(){ lobbyFilter = "recent"; setLobbyFilterActive("wsFilterRecent"); shownCount = PAGE_SIZE; renderProjects(); });

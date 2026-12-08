@@ -91,6 +91,7 @@
   var user = { name: "", email: "" };
   var roomCode = "";
   var activeProjectId = ""; // FS-BATCH2: project this meeting belongs to ("" = none)
+  var meetingReturn = { screen: "landing", projectId: "" };
   var shareStream = null, camStream = null, micStream = null, micOn = false;
   var pointerOn = false, drawOn = false, controlGranted = false, simRunning = false;
   /* In-browser pointer control (real, over the room channel): controlActive
@@ -4048,6 +4049,11 @@
   function fieldValid(fieldEl, ok){ fieldEl.classList.toggle("invalid", !ok); return ok; }
   function enterRoom(name, email, code, opts){
     unlockAudio(); // FS-BELLFIX: still inside the join gesture call stack
+    var _fromScreen = document.body.getAttribute("data-screen") || "landing";
+    meetingReturn = {
+      screen: (opts && opts.returnTo) || (opts && opts.projectId ? "project" : (_fromScreen === "dashboard" || _fromScreen === "project" ? _fromScreen : "landing")),
+      projectId: (opts && (opts.returnProjectId || opts.projectId)) || ""
+    };
     if (opts && opts.projectId) activeProjectId = opts.projectId; // FS-BATCH2
     if (!(opts && opts.skipSync)){ selfEntryBellPlayed = false; audioBlockedHintShown = false; }
     user.name = name; user.email = email; roomCode = normalizeCode(code) || String(code || "").toUpperCase();
@@ -4139,7 +4145,10 @@
   var dlb = $("dashLogoutBtn");
   if (dlb) dlb.addEventListener("click", logoutToLanding);
   var dnb = $("dashNewMeetingBtn");
-  if (dnb) dnb.addEventListener("click", function(){ showLanding(); var nm = $("inName"); if (nm) nm.focus(); });
+  if (dnb) dnb.addEventListener("click", function(){
+    if (user.name && user.email){ enterRoom(user.name, user.email, genCode(), { returnTo: "dashboard" }); return; }
+    showLanding(); var nm = $("inName"); if (nm) nm.focus();
+  });
   var dpb = $("dashProjectsBtn");
   if (dpb) dpb.addEventListener("click", showDashboard);
   /* Lobby toggle: direct join (I have the code) <-> request entry (no code). */
@@ -4322,7 +4331,7 @@
     });
   });
 
-  function leaveRoom(){
+  function leaveRoom(opts){
     teardownRoomSync(true);
     stopAllMedia();
     clearRemoteMedia();
@@ -4348,9 +4357,18 @@
     var _toasts = $("toasts"); if (_toasts) _toasts.innerHTML = "";
     hideWaitingView();
     refreshHostUI();
-    setScreen("landing");
-    window.scrollTo(0, 0);
+    var _dest = (opts && opts.returnTo) || meetingReturn.screen || "landing";
+    var _destProject = (opts && (opts.returnProjectId || opts.projectId)) || meetingReturn.projectId || "";
+    meetingReturn = { screen: "landing", projectId: "" };
     fsmHook("room-leave", {}); // FS-BATCH2: Workspace hides the room files panel
+    if (_dest === "project" && _destProject && window.__fsmWorkspace && window.__fsmWorkspace.openProject){
+      window.__fsmWorkspace.openProject(_destProject);
+    } else if (_dest === "dashboard" || _dest === "project"){
+      showDashboard();
+    } else {
+      setScreen("landing");
+    }
+    window.scrollTo(0, 0);
   }
   $("leaveBtn").addEventListener("click", leaveRoom);
 
@@ -5236,7 +5254,7 @@
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem("tfs-identity") || "null"); } catch (e) {}
     if (saved && saved.name && saved.email){
-      enterRoom(saved.name, saved.email, code, { projectId: projectId });
+      enterRoom(saved.name, saved.email, code, { projectId: projectId, returnTo: "project", returnProjectId: projectId });
       return;
     }
     showLanding();
