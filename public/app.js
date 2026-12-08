@@ -2635,23 +2635,23 @@
     var msg = err && err.message ? String(err.message) : "";
     var title, text;
     if (!window.isSecureContext || !navigator.mediaDevices){
-      title = kind + " محجوبة من هاي النافذة";
-      text = "المتصفح منع الوصول لأن الصفحة مفتوحة بدون اتصال آمن (HTTPS) أو داخل نافذة مدمجة. افتح رابط الأداة مباشرة بمتصفح Chrome أو Edge بنافذة كاملة وحاول مرة ثانية.";
+      title = kind + " غير متاحة هنا";
+      text = "افتح رابط الاجتماع في Chrome أو Edge وحاول مرة أخرى.";
     } else if (inFrame && (name === "NotAllowedError" || name === "SecurityError" || /permission|policy|denied|frame/i.test(msg))){
-      title = "النافذة المدمجة منعت إذن " + kind;
-      text = "ضغطت الزر ووصل الطلب للمتصفح، لكن الصفحة مفتوحة داخل إطار (داخل تطبيق أو نافذة مدمجة) وسياسة أذونات الإطار تمنع " + kind + ". الحل: افتح رابط الأداة مباشرة بمتصفح Chrome أو Edge بنافذة كاملة، واسمح بالإذن من أيقونة القفل بجنب شريط العنوان، وبعدها اضغط الزر مرة ثانية.";
+      title = "لم يُسمح بـ" + kind;
+      text = "افتح رابط الاجتماع في Chrome أو Edge، واسمح بالإذن من أيقونة القفل بجانب شريط العنوان، ثم حاول مرة أخرى.";
     } else if (name === "NotAllowedError"){
-      title = "انرفض إذن " + kind + " أو أُغلقت نافذة الطلب";
-      text = "إذا أغلقت نافذة الاختيار أو السماح بالخطأ، اضغط «حاول مرة ثانية» واختار من جديد. وإذا ما ظهرت أي نافذة أصلًا، فالمتصفح حاجب الإذن لهذا الموقع: افتح إعدادات الموقع من أيقونة القفل بجنب شريط العنوان واسمح بـ" + kind + "، وبعدها حاول مرة ثانية.";
+      title = "لم يُسمح بـ" + kind;
+      text = "إذا أغلقت نافذة الاختيار بالخطأ، اضغط «حاول مرة ثانية» واختر من جديد. وإذا لم تظهر أي نافذة، اسمح بالإذن من أيقونة القفل بجانب شريط العنوان ثم حاول مرة أخرى.";
     } else if (name === "NotFoundError" || name === "OverconstrainedError"){
-      title = "ما لقينا " + kind + " على هذا الجهاز";
-      text = "تأكد إن الجهاز موصول وما محجوب من إعدادات نظام التشغيل، وبعدها اضغط «حاول مرة ثانية».";
+      title = "لم نجد " + kind + " على هذا الجهاز";
+      text = "تأكد أن الجهاز موصول وغير محجوب، ثم اضغط «حاول مرة ثانية».";
     } else if (name === "NotReadableError" || name === "AbortError"){
-      title = kind + " مشغولة بتطبيق ثاني";
-      text = "سكّر التطبيقات اللي تستخدمها حاليًا (مثل Zoom أو تطبيق الكاميرا) وبعدها اضغط «حاول مرة ثانية».";
+      title = kind + " مشغولة بتطبيق آخر";
+      text = "أغلق التطبيقات التي تستخدمها حاليًا، ثم اضغط «حاول مرة ثانية».";
     } else {
-      title = "ما اشتغلت " + kind + (name ? " — " + name : "");
-      text = "صار خطأ غير متوقع أثناء طلب الإذن. إذا الصفحة مفتوحة داخل تطبيق أو نافذة مدمجة، افتح الرابط بمتصفح Chrome أو Edge مباشرة وحاول مرة ثانية.";
+      title = "تعذر تشغيل " + kind;
+      text = "حاول مرة أخرى. إذا استمرت المشكلة، افتح رابط الاجتماع في Chrome أو Edge.";
     }
     failAlert(action, title, text);
   }
@@ -3302,7 +3302,7 @@
       wsServerId = d.id; wsJoined = true;
       isHost = !!d.isHost; hostId = d.hostId || ""; configToken = d.configToken || "";
       refreshHostUI();
-      setSyncStatus(true, "المزامنة بين الأجهزة: متصل بخادم اجتماعات الشركة — نفس الرمز = نفس الغرفة " + roomCode + " على أي جهاز");
+      setSyncStatus(true, "متصل — الغرفة " + roomCode + " على أي جهاز");
       addSystemMsg(fsmTf("mtg.sysConnected", "اتصلت بغرفة " + roomCode + " على خادم اجتماعات الشركة الخاص. كل من يدخل بنفس الرمز — موبايل أو كمبيوتر — يدخل هذه الغرفة نفسها ويظهر هنا.", { code: roomCode }));
       (d.peers || []).forEach(function(p){ upsertServerPeer(p.id, p.name, true, p); });
       renderPeers();
@@ -3374,7 +3374,7 @@
       return;
     }
     if (d.type === "waiting" || d.type === "room-full"){
-      showWaitingView(d.message || "بانتظار موافقة المضيف…", d.type === "room-full");
+      showWaitingView(d.type === "room-full" ? fsmT("wait.full", "الغرفة ممتلئة الآن. ابقَ هنا — ستدخل عندما يتوفر مكان ويوافق المضيف.") : fsmT("wait.title", "بانتظار موافقة المضيف…"), d.type === "room-full");
       return;
     }
     if (d.type === "admitted"){
@@ -3384,7 +3384,7 @@
     if (d.type === "declined"){
       hideWaitingView();
       stopMeshRoom();
-      showLobbyNotice(d.message || fsmT("mtg.s_denied", "رفض المضيف دخولك إلى الغرفة."));
+      showLobbyNotice(fsmT("mtg.s_denied", "رفض المضيف دخولك إلى الغرفة."));
       say(fsmT("mtg.s_denied", "رفض المضيف دخولك إلى الغرفة."));
       return;
     }
@@ -3402,7 +3402,7 @@
       return;
     }
     if (d.type === "admit-failed"){
-      showToast(d.message || fsmT("mtg.t_roomFull", "الغرفة ممتلئة — لا يوجد مكان فارغ بعد."), "waiting");
+      showToast(fsmT("mtg.t_roomFull", "الغرفة ممتلئة — لا يوجد مكان فارغ بعد."), "waiting");
       return;
     }
     if (d.type === "host-mute"){
@@ -3415,23 +3415,23 @@
     }
     if (d.type === "kicked"){
       leaveRoom();
-      showLobbyNotice(d.message || fsmT("mtg.s_kicked", "أخرجك المضيف من الغرفة."));
+      showLobbyNotice(fsmT("mtg.s_kicked", "أخرجك المضيف من الغرفة."));
       return;
     }
     if (d.type === "meeting-ended"){
       leaveRoom();
-      showLobbyNotice(d.message || fsmT("mtg.s_ended", "أنهى المضيف الاجتماع للجميع."));
+      showLobbyNotice(fsmT("mtg.s_ended", "أنهى المضيف الاجتماع للجميع."));
       return;
     }
     if (d.type === "error"){
       if (!$("waitingView").classList.contains("hidden")){
-        $("waitingText").textContent = d.message || "صار خطأ أثناء الدخول.";
+        $("waitingText").textContent = fsmT("mtg.s_joinErr", "تعذر الدخول. حاول مرة أخرى.");
       } else if (pendingJoinRequest){
         pendingJoinRequest = false;
         stopMeshRoom();
-        showLobbyNotice(d.message || fsmT("mtg.s_joinErr", "صار خطأ أثناء الدخول."));
+        showLobbyNotice(fsmT("mtg.s_joinErr", "تعذر الدخول. حاول مرة أخرى."));
       } else {
-        showLobbyNotice(d.message || fsmT("mtg.s_err", "صار خطأ."));
+        showLobbyNotice(fsmT("mtg.s_err", "حدث خطأ. حاول مرة أخرى."));
       }
       return;
     }
@@ -3512,7 +3512,7 @@
   function startMeshRoom(){
     meshActive = true;
     wsBackoff = 1000;
-    setSyncStatus(false, "المزامنة بين الأجهزة: جاري الاتصال بخادم اجتماعات الشركة…");
+    setSyncStatus(false, "جارٍ الاتصال…");
     connectWs();
   }
   function connectWs(){
@@ -3540,7 +3540,7 @@
       if (wsConn === ws) wsConn = null;
       wsJoined = false; wsServerId = "";
       if (meshActive){
-        setSyncStatus(false, "المزامنة بين الأجهزة: انقطع الاتصال بخادم الشركة — جاري إعادة الربط بنفس الغرفة " + roomCode + "…");
+        setSyncStatus(false, "انقطع الاتصال — جارٍ إعادة الاتصال بالغرفة " + roomCode + "…");
         scheduleWsReconnect();
       }
     };
@@ -4057,7 +4057,7 @@
     if (testStream){
       testStream.getTracks().forEach(function(t){ t.stop(); }); testStream = null;
       var tv = $("testVideo"); tv.srcObject = null; tv.style.display = "none";
-      $("testCamBtn").textContent = fsmT("entry.testCam", "اختبار الكاميرا قبل الدخول");
+      $("testCamBtn").textContent = fsmT("entry.testCam", "جرّب الكاميرا قبل الدخول");
     }
     updateMediaState();
     setScreen("meeting");
@@ -4274,8 +4274,8 @@
     if (testStream){
       testStream.getTracks().forEach(function(t){ t.stop(); }); testStream = null;
       vid.srcObject = null; vid.style.display = "none";
-      btn.textContent = fsmT("entry.testCam", "اختبار الكاميرا قبل الدخول");
-      st.textContent = fsmT("cam.off", "انطفأت كاميرا الاختبار.");
+      btn.textContent = fsmT("entry.testCam", "جرّب الكاميرا قبل الدخول");
+      st.textContent = fsmT("cam.off", "أُغلقت الكاميرا.");
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
@@ -4289,13 +4289,13 @@
     Promise.resolve(req).then(function(stream){
       testStream = stream; vid.srcObject = stream; vid.style.display = "block";
       var p = vid.play(); if (p && p.catch) p.catch(function(){});
-      btn.textContent = fsmT("entry.testCamStop", "إيقاف اختبار الكاميرا");
+      btn.textContent = fsmT("entry.testCamStop", "إيقاف التجربة");
       st.innerHTML = fsmT("cam.workingHtml", "<strong>الكاميرا تعمل — صورتك ظاهرة أعلاه.</strong> داخل الغرفة اضغط زر «الكاميرا» وستعمل بالطريقة نفسها.");
     }).catch(function(err){
       var n = err && err.name ? err.name : "";
       st.textContent = (n === "NotAllowedError" || n === "SecurityError")
         ? fsmT("cam.denied", "رُفض إذن الكاميرا، أو منعت النافذة المدمجة ظهور الطلب. افتح رابط الأداة في متصفح Chrome مباشرة، واسمح بالكاميرا من أيقونة القفل بجانب شريط العنوان، ثم حاول مجددًا.")
-        : fsmT("cam.failed", "لم تعمل الكاميرا") + " (" + (n || fsmT("cam.unknownErr", "خطأ غير معروف")) + "). " + fsmT("cam.failedHint", "تأكد أنها ليست مشغولة بتطبيق آخر، أو افتح الرابط في متصفح Chrome وحاول مجددًا.");
+        : fsmT("cam.failed", "لم تعمل الكاميرا") + ". " + fsmT("cam.failedHint", "تأكد أنها ليست مشغولة بتطبيق آخر، أو افتح الرابط في Chrome وحاول مرة أخرى.");
     });
   });
 
@@ -4310,7 +4310,7 @@
     closeSide(); clearChatUnread();
     if ($("peersList")) $("peersList").innerHTML = "";
     var wr = $("waitingRow"); if (wr) wr.style.display = "flex";
-    setSyncStatus(false, "المزامنة: غير متصلة");
+    setSyncStatus(false, "غير متصل");
     try {
       var qs3 = new URLSearchParams(window.location.search || "");
       qs3.delete("room");
@@ -4424,8 +4424,7 @@
     if (isCompanion){ say(fsmT("mtg.s_companionView", "النافذة المرافقة للمشاهدة فقط — شارك شاشتك من النافذة الرئيسية للاجتماع.")); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
-      failAlert("share", "مشاركة الشاشة غير متاحة بهاي النافذة",
-        "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر مشاركة الشاشة أصلًا (getDisplayMedia غير موجودة) — ولهذا ما ظهر أي طلب إذن. مشاركة الشاشة تشتغل بس من متصفح Chrome أو Edge على الكمبيوتر بنافذة كاملة: افتح رابط الأداة هناك واضغط الزر مرة ثانية.");
+      failAlert("share", "مشاركة الشاشة غير متاحة هنا", "افتح رابط الاجتماع في Chrome أو Edge على الكمبيوتر وحاول مرة أخرى.");
       return;
     }
     say(fsmT("mtg.s_shareReq", "جاري طلب إذن مشاركة الشاشة… اختر الشاشة أو النافذة من نافذة المتصفح التي تظهر الآن."));
@@ -4621,7 +4620,7 @@
       say(fsmTf("mtg.s_popoutFail2", "النافذة العائمة لم تعمل. " + msg, { msg: msg }));
     }
     if (!v || !shareStream){
-      pipFail("ما فيه مشاركة شاشة شغالة الآن.");
+      pipFail("لا توجد مشاركة شاشة الآن.");
       return;
     }
     if (document.pictureInPictureElement){
@@ -4630,18 +4629,18 @@
       return;
     }
     if (!v.requestPictureInPicture){
-      pipFail("متصفحك ما يدعم النافذة العائمة (PiP). استخدم Chrome أو Edge على الكمبيوتر — ولوحة المشارِك نفسها تضل ظاهرة داخل صفحة الاجتماع.");
+      pipFail("النافذة العائمة غير متاحة هنا. جرّب Chrome أو Edge على الكمبيوتر.");
       return;
     }
     try {
       var pr = v.requestPictureInPicture();
       if (pr && pr.then) pr.then(function(){
-        if (st) st.textContent = "النافذة العائمة شغالة — الشاشة تضل ظاهرة حتى لو رحت لتطبيق ثاني.";
+        if (st) st.textContent = "النافذة العائمة تعمل الآن.";
       }).catch(function(err){
-        pipFail("المتصفح رفض النافذة العائمة (" + (err && err.name ? err.name : "خطأ") + "). جرّب من نافذة متصفح كاملة، أو خلّ صفحة الاجتماع مفتوحة بتبويب جنب شغلك.");
+        pipFail("تعذر فتح النافذة العائمة. حاول مرة أخرى.");
       });
     } catch(err){
-      pipFail("المتصفح رفض النافذة العائمة. جرّب من نافذة متصفح كاملة.");
+      pipFail("تعذر فتح النافذة العائمة. حاول مرة أخرى.");
     }
   });
   /* Drag the presenter panel by its header; it stays inside the viewport. */

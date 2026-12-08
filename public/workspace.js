@@ -713,7 +713,7 @@
         return fetch("/api/files", { method: "POST", body: fd }).then(function(r){
           return r.json().then(function(j){ return { r: r, j: j }; });
         }).then(function(out){
-          if (!out.r.ok || !out.j || !out.j.ok || !out.j.file) throw new Error((out.j && out.j.error) || wsTf("ws.uploadFail", "تعذر رفع «{name}» (خطأ {status}).", { name: file.name, status: out.r.status }));
+          if (!out.r.ok || !out.j || !out.j.ok || !out.j.file) throw new Error(out.r.status === 413 ? wsTf("ws.uploadTooBig", "«{name}» أكبر من الحد المسموح.", { name: file.name }) : wsTf("ws.uploadFail", "تعذر رفع «{name}». حاول مرة ثانية.", { name: file.name }));
           var meta = out.j.file;
           if (!project.files.some(function(x){ return x.id === meta.id; })) project.files.push(meta);
           touchProject(project);
@@ -854,7 +854,7 @@
   function pickFiles(projectId){
     pendingUploadProjectId = projectId || GENERAL_ID;
     var inp = $("wsFileInput");
-    if (!inp){ wsToast(wsT("ws.noFileSupport", "متصفحك لا يدعم اختيار الملفات.")); return; }
+    if (!inp){ wsToast(wsT("ws.noFileSupport", "اختيار الملفات غير متاح هنا.")); return; }
     inp.value = "";
     inp.click();
   }
