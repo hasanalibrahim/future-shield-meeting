@@ -2702,17 +2702,6 @@
     for (var i = 0; i < 8; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
     return "FS-" + s;
   }
-  $("createRoomBtn").addEventListener("click", function(){
-    unlockAudio(); // FS-BELLFIX: unlock inside the tap
-    var prev = normalizeCode($("inCode").value);
-    var c = genCode();
-    var guard = 0;
-    while (c === prev && guard++ < 10) c = genCode();
-    $("inCode").value = c;
-    $("fCode").classList.remove("invalid");
-    $("inName").focus();
-    $("createRoomBtn").textContent = "رمز غرفتك الجديدة: " + c + " — اكتب اسمك وإيميلك وادخل";
-  });
   /* If the link itself carries a room code (?room=FS-…, ?code=…, or #FS-…), lock onto
      that exact room instead of leaving the field empty / different on each device. */
   (function prefillFromLink(){
@@ -2726,7 +2715,6 @@
       var norm = normalizeCode(fromLink);
       if (norm){
         $("inCode").value = norm;
-        $("createRoomBtn").textContent = "+ إنشاء غرفة جديدة برمز خاص";
       }
       /* A "request entry" link (?room=…&request=1) opens the lobby in
          request mode: the code addresses the room, the host still approves. */
@@ -3420,7 +3408,6 @@
       renderWaitingList();
       playBell("waiting");
       showToast(fsmTf("mtg.t_waitingReq", (wp.name || "مشارك") + " يطلب الدخول إلى الغرفة", { name: (wp.name || "مشارك") }), "waiting");
-      if (isHost && window.innerWidth > 640) openSideTab("host");
       return;
     }
     if (d.type === "waiting-left"){
@@ -4091,6 +4078,8 @@
       $("testCamBtn").textContent = fsmT("entry.testCam", "جرّب الكاميرا قبل الدخول");
     }
     updateMediaState();
+    closeSide();
+    var _tb = $("toolbar"); if (_tb) _tb.classList.remove("idle");
     setScreen("meeting");
     window.scrollTo(0, 0);
     fitCanvas();
@@ -4141,6 +4130,23 @@
     }
     var okCode = fieldValid($("fCode"), normalizeCode(code).length >= 4);
     if (okName && okEmail && okCode) enterRoom(name, email, normalizeCode(code));
+  });
+  /* Start a new meeting in one tap: the code is generated automatically.
+     Joining an existing meeting remains the separate code form above. */
+  var startNewMeetingBtn = $("startNewMeetingBtn");
+  if (startNewMeetingBtn) startNewMeetingBtn.addEventListener("click", function(){
+    unlockAudio(); // unlock inside the tap
+    var name = $("inName").value.trim();
+    var email = $("inEmail").value.trim();
+    var okName = fieldValid($("fName"), name.length >= 2);
+    var okEmail = fieldValid($("fEmail"), /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+    if (!okName){ $("inName").focus(); return; }
+    if (!okEmail){ $("inEmail").focus(); return; }
+    var prev = normalizeCode($("inCode").value);
+    var code = genCode();
+    var guard = 0;
+    while (code === prev && guard++ < 10) code = genCode();
+    enterRoom(name, email, code, { returnTo: "landing" });
   });
   /* FS-UI3-STEP1: dashboard navigation + Workspace entry path. */
   var owb = $("openWorkspaceBtn");
@@ -4603,15 +4609,11 @@
     qsL.set("room", roomCode);
     copyText(window.location.origin + window.location.pathname + "?" + qsL.toString(), fsmT("mtg.linkCopied", "تم نسخ رابط الغرفة"));
   });
-  /* Zoom-style rest: the toolbar fades back when the mouse rests and wakes
-     on any movement — it never becomes unreachable, hover restores it. */
-  var toolbarIdleT = null;
+  /* Core meeting controls stay visible. They must never fade into
+     invisibility on touch/mobile and make Share seem to have disappeared. */
   function wakeToolbar(){
     var tb = $("toolbar");
-    if (!tb) return;
-    tb.classList.remove("idle");
-    if (toolbarIdleT) clearTimeout(toolbarIdleT);
-    toolbarIdleT = setTimeout(function(){ if (!pointerOn && !drawOn) tb.classList.add("idle"); }, 3000);
+    if (tb) tb.classList.remove("idle");
   }
   document.addEventListener("mousemove", function(){ if (roomCode) wakeToolbar(); });
   document.addEventListener("touchstart", function(){ if (roomCode) wakeToolbar(); }, { passive: true });
@@ -5144,7 +5146,6 @@
   }
   $("endBtn").addEventListener("click", function(){
     leaveRoom();
-    $("createRoomBtn").textContent = fsmT("entry.create", "+ إنشاء غرفة جديدة برمز خاص");
   });
 
   /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are

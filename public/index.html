@@ -37,7 +37,7 @@
       <div class="lobby-copy">
         <span class="kicker" data-i18n="hero.kicker">حصريًا لفريق وعملاء The Future Shield</span>
         <h1 data-i18n-html="hero.h1">اجتماعات شركة <span class="gold">The Future Shield</span> — دون حدّ زمني</h1>
-        <p data-i18n="hero.p">منصة اجتماعات خاصة بشركتك: شارك شاشتك بوضوح كامل، وأشِر بمؤشرك فيرى زميلك مؤشرك باسمه وفي المكان نفسه بالضبط، وتحدّث مع فريقك بالكاميرا والصوت مباشرة. الدخول سريع: باسمك وبريدك الإلكتروني ورمز الغرفة، دون كلمة مرور ودون تعقيد.</p>
+        <p data-i18n="hero.p">منصة اجتماعات خاصة بشركتك: شارك شاشتك بوضوح كامل، وأشِر بمؤشرك فيرى زميلك مؤشرك باسمه وفي المكان نفسه بالضبط، وتحدّث مع فريقك بالكاميرا والصوت مباشرة. ابدأ اجتماعًا جديدًا باسمك وبريدك الإلكتروني، ويُنشأ الرمز تلقائيًا، أو ادخل برمز أرسله إليك المضيف — دون كلمة مرور ودون تعقيد.</p>
       </div>
 
       <div class="entry-card">
@@ -59,17 +59,18 @@
             <input id="inEmail" type="email" placeholder="name@company.com" autocomplete="email" dir="ltr" style="text-align:left" />
             <div class="err" data-i18n="entry.emailErr">اكتب بريدًا إلكترونيًا صحيحًا.</div>
           </div>
+          <button class="join-btn start-meeting-btn" id="startNewMeetingBtn" type="button" data-i18n="entry.startNew">ابدأ اجتماعًا جديدًا</button>
+          <p class="hint start-meeting-hint" data-i18n="entry.startNewHint">لا تحتاج إلى إنشاء رمز بنفسك؛ يُنشأ رمز الاجتماع تلقائيًا عند البدء.</p>
+          <div class="divider" data-i18n="entry.orJoinExisting">أو انضم إلى اجتماع موجود</div>
           <div class="field" id="fCode">
-            <label for="inCode" data-i18n-html="entry.code">رمز الغرفة <span class="opt">— طريقة الدخول الأساسية</span></label>
+            <label for="inCode" data-i18n-html="entry.code">رمز الغرفة <span class="opt">— للانضمام إلى اجتماع موجود</span></label>
             <input id="inCode" class="code-in" type="text" placeholder="FS-000000" maxlength="12" autocomplete="off" />
-            <div class="err" data-i18n="entry.codeErr">اكتب رمز الغرفة، أو أنشئ غرفة جديدة من الزر أدناه.</div>
+            <div class="err" data-i18n="entry.codeErr">اكتب رمز الاجتماع الموجود الذي أرسله إليك المضيف، أو ابدأ اجتماعًا جديدًا من الزر أعلاه.</div>
           </div>
-          <button class="join-btn" type="submit" id="joinSubmitBtn" data-i18n="entry.join">ادخل الاجتماع</button>
+          <button class="join-btn join-existing-btn" type="submit" id="joinSubmitBtn" data-i18n="entry.join">ادخل الاجتماع</button>
         </form>
         <button class="create-btn" id="requestEntryBtn" type="button" data-i18n="entry.request">ليس لديك رمز؟ اطلب الدخول من المضيف</button>
         <p class="hint hidden" id="requestHint" data-i18n="entry.requestHint">وضع طلب الدخول: اكتب اسمك وبريدك الإلكتروني ورمز الغرفة (أو افتح رابط طلب الدخول الذي أرسله لك المضيف)، واضغط «اطلب الدخول» — تبقى في غرفة الانتظار حتى يوافق عليك المضيف. من لديه الرمز يدخل مباشرة دون انتظار.</p>
-        <div class="divider">أو</div>
-        <button class="create-btn" id="createRoomBtn" type="button" data-i18n="entry.create">+ إنشاء غرفة جديدة برمز خاص</button>
         <div class="divider">أو</div>
         <button class="create-btn ws-entry-btn" id="openWorkspaceBtn" type="button" data-i18n="entry.openWs">افتح مساحات العمل</button>
         <p class="hint" data-i18n="entry.openWsHint">دون رمز غرفة — باسمك وبريدك الإلكتروني فقط، تدخل لوحة مشاريعك.</p>
@@ -95,7 +96,7 @@
       <p class="how-sub" data-i18n="how.sub">ثلاث خطوات بسيطة، وتبدأ الاجتماع.</p>
       <div class="how-steps">
         <div class="how-step"><span class="how-num">1</span><div><b data-i18n="how.1t">سجّل دخولك</b><span data-i18n="how.1d">اكتب اسمك وبريدك الإلكتروني فقط، دون كلمة مرور.</span></div></div>
-        <div class="how-step"><span class="how-num">2</span><div><b data-i18n="how.2t">افتح غرفة أو مساحة عمل</b><span data-i18n="how.2d">انضم إلى اجتماع برمز الغرفة، أو افتح مساحات العمل وتصفّح مشاريعك.</span></div></div>
+        <div class="how-step"><span class="how-num">2</span><div><b data-i18n="how.2t">ابدأ اجتماعًا أو افتح مساحة عمل</b><span data-i18n="how.2d">ابدأ اجتماعًا جديدًا ويُنشأ الرمز تلقائيًا، أو انضم برمز موجود، أو افتح مساحات العمل وتصفّح مشاريعك.</span></div></div>
         <div class="how-step"><span class="how-num">3</span><div><b data-i18n="how.3t">اجتمع وشارك</b><span data-i18n="how.3d">اجتمع مع فريقك، وشارك شاشتك، وأشِر وارسم مباشرة، وتحدّث وشارك الملفات — دون حدّ زمني.</span></div></div>
       </div>
     </section>

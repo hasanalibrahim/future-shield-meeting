@@ -1180,3 +1180,85 @@ body[data-screen="project"] .meeting-entry{ display:none !important; }
   .meeting-entry-actions{ display:grid; grid-template-columns:1fr; }
   .meeting-start-btn,.meeting-join-btn{ width:100%; min-height:56px; }
 }
+
+/* ===== Button contrast + stage-first meeting hierarchy (2026-12-08) =====
+   Filled navy controls always pair with light text in both themes.
+   Gold controls always pair with dark text. Secondary panels are closed
+   by default so the Share stage and core toolbar are seen first. */
+:root{
+  --filled-btn-bg:linear-gradient(180deg,#24406B,#14263F);
+  --filled-btn-ink:#FFFFFF;
+  --filled-btn-border:#3D5C8A;
+  --danger-btn-bg:linear-gradient(180deg,#C93A3A,#9E2424);
+  --danger-btn-ink:#FFFFFF;
+}
+[data-theme="light"]{
+  --gold-bright:#7A5514;
+  --filled-btn-bg:linear-gradient(180deg,#24406B,#14263F);
+  --filled-btn-ink:#FFFFFF;
+  --filled-btn-border:#24406B;
+  --danger-btn-bg:linear-gradient(180deg,#C93A3A,#9E2424);
+  --danger-btn-ink:#FFFFFF;
+}
+.create-btn,
+.pill-btn:not(.gold),
+.mini-btn:not(.gold-mini):not(.danger-mini):not(.active),
+.zoom-btn{
+  background:var(--filled-btn-bg);
+  color:var(--filled-btn-ink);
+  border-color:var(--filled-btn-border);
+}
+.create-btn svg,.pill-btn:not(.gold) svg,.mini-btn:not(.gold-mini):not(.danger-mini):not(.active) svg,.zoom-btn svg{ color:currentColor; }
+.ws-entry-btn{ color:#F0D488; }
+.mini-btn.gold-mini,.mini-btn.active{
+  background:var(--gold-soft);
+  color:var(--gold-bright);
+  border-color:var(--gold-border);
+}
+.mini-btn.danger-mini,.btn-grant,.leave-btn.red{
+  background:var(--danger-btn-bg);
+  color:var(--danger-btn-ink);
+  border-color:#E57373;
+}
+.mini-btn:disabled{ opacity:.72; color:#E8EEF7; }
+.expand-btn{
+  background:linear-gradient(180deg,#F0D488,#C9A24B);
+  color:var(--gold-ink);
+  border-color:#E3C878;
+}
+.zoom-label{ color:#F0D488; }
+.chat-form button{
+  background:linear-gradient(180deg,#F0D488,#C9A24B);
+  color:var(--gold-ink);
+  border:1px solid #E3C878;
+}
+[data-theme="light"] .chat-form button{ background:#7A5514; color:#FFFFFF; border-color:#7A5514; }
+.side-tab,.side-close{ color:var(--ink-soft); }
+.side-tab.active{ color:var(--gold-bright); }
+.tbtn.off .ic,.tbtn.danger .ic{ color:#FFFFFF; }
+.tbtn.danger .ic{ background:var(--danger-btn-bg); border-color:#E57373; }
+.more-action .ic{ color:var(--ink); }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{
+  outline:3px solid var(--gold);
+  outline-offset:2px;
+}
+
+/* One-tap start is the primary landing action; existing-code join is secondary. */
+.start-meeting-btn{ min-height:56px; margin-top:2px; }
+.start-meeting-hint{ margin:8px 0 2px; text-align:center; }
+.join-existing-btn{
+  background:var(--filled-btn-bg);
+  color:var(--filled-btn-ink);
+  border-color:var(--filled-btn-border);
+  box-shadow:0 8px 18px rgba(10,25,47,.28), inset 0 1px 0 rgba(255,255,255,.12);
+}
+
+/* Secondary Participants/Chat/Files/Host panel: closed unless explicitly opened.
+   The ID in these selectors intentionally outranks #roomAside display rules
+   in desktop/tablet/mobile media queries. */
+#roomLayout:not(.side-open) > #roomAside{ display:none !important; }
+#roomLayout.side-open > #roomAside{ display:flex; }
+body.popout #roomLayout > #roomAside{ display:none !important; }
+
+/* Core controls never idle-hide into invisibility. */
+.toolbar.idle{ opacity:1 !important; pointer-events:auto !important; transform:none !important; }
