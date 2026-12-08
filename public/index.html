@@ -326,19 +326,20 @@
 
           <button class="expand-btn" id="expandStageBtn" type="button" aria-label="تكبير الشاشة"><span aria-hidden="true">⤢</span> <span id="expandStageLabel" data-i18n="mtg.expand">تكبير الشاشة</span></button>
 
-          <div class="stage-empty" id="stageEmpty">
+          <div class="stage-empty" id="stageEmpty"><div class="empty-card">
             <img class="empty-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="72" height="72" onerror="this.style.display='none'" />
             <h1 data-i18n="mtg.emptyTitle">بانتظار مشاركة الشاشة</h1>
             <p data-i18n="mtg.emptyText">شارك شاشتك أو شغّل كاميرتك ليبدأ الاجتماع — يرى الجميع ما تشاركه هنا بوضوح كامل وبدون قصّ.</p>
             <div class="empty-avatars" id="emptyAvatars" aria-label="المشاركون في الغرفة"></div>
             <div class="empty-who" id="emptyWho"></div>
-            <div class="code-row"><span class="code"><span data-i18n="mtg.codeLabel">رمز الغرفة:</span> <b id="emptyRoomCode">FS-000000</b></span><button class="copy" id="emptyCopyBtn" type="button" data-i18n="mtg.copyCode">نسخ الرمز</button></div>
+            <div class="code-row"><span class="code"><span data-i18n="mtg.codeLabel">رمز الغرفة:</span> <b id="emptyRoomCode">FS-000000</b></span><button class="copy" id="emptyCopyBtn" type="button" data-i18n="mtg.copyCode">نسخ الرمز</button><button class="copy" id="emptyCopyLinkBtn" type="button" data-i18n="alone.copyLink">نسخ رابط الغرفة</button></div>
             <div class="actions">
               <button class="pill-btn gold" id="emptyShareBtn" type="button" data-i18n="mtg.emptyShare">شارك شاشتك الآن</button>
               <button class="pill-btn" id="emptyCamBtn" type="button" data-i18n="mtg.emptyCam">شغّل الكاميرا</button>
             </div>
-            <div class="hint" data-i18n="mtg.emptyHint">يمكنك مشاركة نافذة واحدة بدل الشاشة الكاملة من نافذة المتصفح.</div>
-          </div>
+            <div class="hint" data-i18n="mtg.emptyHint">يمكنك مشاركة نافذة واحدة بدل الشاشة الكاملة.</div>
+            <div class="empty-self" id="emptySelfState"></div>
+            </div></div>
 
           <div class="stage-empty" id="stageMine" style="display:none">
             <div class="big" data-i18n="mtg.mineTitle">أنت تشارك شاشتك الآن</div>
@@ -379,15 +380,15 @@
             <span id="shareBtnLabel" data-i18n="tb.share">شارك شاشتك</span>
           </button>
           <span class="sep" aria-hidden="true"></span>
-          <button class="tbtn" id="ptrBtn" type="button" aria-pressed="false">
+          <button class="tbtn core" id="ptrBtn" type="button" aria-pressed="false">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 3.5L11 20l2.4-6.9 6.9-2.4z"/></svg></span>
             <span data-i18n="tb.ptr">المؤشر</span>
           </button>
-          <button class="tbtn" id="drawBtn" type="button" aria-pressed="false">
+          <button class="tbtn contextual" id="drawBtn" type="button" aria-pressed="false">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.8 3.8a2.1 2.1 0 0 1 3 3L8.2 18.4 4 19.6l1.2-4.2z"/><path d="M13.8 6.8l3 3"/></svg></span>
             <span data-i18n="tb.draw">الرسم</span>
           </button>
-          <button class="tbtn" id="clearBtn" type="button">
+          <button class="tbtn contextual" id="clearBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16"/><path d="M9 6V4.8A1.8 1.8 0 0 1 10.8 3h2.4A1.8 1.8 0 0 1 15 4.8V6"/><path d="M6.5 6.5l1 13h9l1-13"/><path d="M10 10.5v6M14 10.5v6"/></svg></span>
             <span data-i18n="tb.clear">مسح الرسم</span>
           </button>
@@ -396,7 +397,7 @@
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
             <span id="handBtnLabel" data-i18n="tb.hand">رفع اليد</span>
           </button>
-          <button class="tbtn" id="reactBtn" type="button">
+          <button class="tbtn secondary" id="reactBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.3c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"/><path d="M9 9.7h.01M15 9.7h.01"/><path d="M18 7.4l-2.4-2.4c-.6-.6-.6-1.6 0-2.2.6-.6 1.6-.6 2.2 0l.2.2.2-.2c.6-.6 1.6-.6 2.2 0 .6.6.6 1.6 0 2.2z" fill="currentColor" stroke="none"/></svg></span>
             <span data-i18n="tb.react">تفاعلات</span>
           </button>
@@ -413,16 +414,16 @@
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
             <span data-i18n="tb.files">الملفات</span>
           </button>
-          <button class="tbtn" id="hostBtn" type="button">
+          <button class="tbtn secondary" id="hostBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5L6.5 11 12 5.5 17.5 11 21 8.5 19.5 17.5h-15L3 8.5z"/><path d="M5.5 20.5h13"/></svg></span>
             <span data-i18n="tb.host">المضيف</span>
           </button>
           <span class="sep" aria-hidden="true"></span>
-          <button class="tbtn" id="ctrlBtn" type="button">
+          <button class="tbtn secondary" id="ctrlBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="4.5"/><path d="M12 7v3"/></svg></span>
             <span data-i18n="tb.ctrl">اطلب التحكم</span>
           </button>
-          <button class="tbtn" id="popoutBtn" type="button">
+          <button class="tbtn secondary" id="popoutBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5H5.5A2 2 0 0 0 3.5 6.5v12A2 2 0 0 0 5.5 20.5h12a2 2 0 0 0 2-2V15"/><path d="M14 4h6.5v6.5"/><path d="M20.5 4.5L11 14"/></svg></span>
             <span data-i18n="tb.popout">نافذة عائمة</span>
           </button>
@@ -436,12 +437,12 @@
             <span data-i18n="tb.more">المزيد</span>
           </button>
         </div>
-        <div class="mic-meter" id="micMeter">
+        <div class="meeting-foot"><div class="mic-meter" id="micMeter">
           <span class="mic-meter-label" data-i18n="mtg.micLevel">مستوى المايك</span>
           <span class="mic-meter-bar"><span id="micLevelFill"></span></span>
           <span class="mic-warn hidden" id="micWarn" data-i18n="mtg.micWarn">المايك مغلق وأنت تتكلم — اضغط «فك الكتم»</span>
         </div>
-        <p class="status-line" id="statusLine" data-i18n="st.ready">جاهز.</p>
+        <p class="status-line" id="statusLine" data-i18n="st.ready">جاهز.</p></div>
       </div>
 
       <aside id="roomAside">

@@ -2540,6 +2540,11 @@
   var inFrame = false;
   try { inFrame = window.self !== window.top; } catch(e){ inFrame = true; }
 
+  function updateAloneCard(){
+    var alone = $("aloneCard"); if (!alone) return;
+    var hasPeers = Object.keys(peers || {}).length > 0;
+    alone.classList.toggle("show", !hasPeers && !!(shareStream || camStream));
+  }
   function updateMediaState(){
     var live = !!(shareStream || camStream || remoteShareStream || Object.keys(remotePeers).length);
     $("liveBadge").classList.toggle("hidden", !live);
@@ -2549,6 +2554,12 @@
        filmstrip below — never overlaid on the shared screen, never shown
        twice, and a tile vanishes completely when its stream stops. */
     stageEmpty.style.display = (!remoteShareStream && !shareStream) ? "flex" : "none";
+    var _sc = document.querySelector(".stage-card");
+    if (_sc){ _sc.classList.toggle("share-live", !!(remoteShareStream || shareStream)); _sc.classList.toggle("pre-share", !(remoteShareStream || shareStream)); }
+    var _tb = $("toolbar"); if (_tb) _tb.classList.toggle("share-live", !!(remoteShareStream || shareStream));
+    var _ess = $("emptySelfState");
+    if (_ess) _ess.textContent = camStream ? fsmT("mtg.emptySelfCamOn", "كاميرتك تعمل — صورتك ظاهرة في الشريط أسفل الشاشة.") : fsmT("mtg.emptySelfCamOff", "كاميرتك مغلقة الآن.");
+    updateAloneCard();
     /* Layout fix (FS-ZOOM-2026-12-02): the "you are sharing" overlay lives
        inside the stage but must NEVER cover a colleague's share — it is
        hidden the moment any remote share appears, and it has
@@ -2598,19 +2609,31 @@
     var countEl = $("presenterCount"), chipsEl = $("presenterChips");
     if (!countEl || !chipsEl) return;
     var ids = Object.keys(peers);
-    countEl.textContent = "في الغرفة: " + (1 + ids.length) + (ids.length ? " — " + ids.length + " زميل" : " — أنت وحدك");
+    countEl.textContent = fsmTf("presenter.count", "في الغرفة: " + (1 + ids.length), { total: 1 + ids.length });
     chipsEl.innerHTML = "";
-    function chip(name, id){
+    function chip(name, id, stream){
       var c = document.createElement("span"); c.className = "p-chip";
-      var av = document.createElement("span");
-      av.className = "avatar " + peerColor(id || clientId);
-      av.textContent = (name || "؟").trim().charAt(0) || "؟";
-      var t = document.createElement("span"); t.textContent = name || "مشارك";
-      c.appendChild(av); c.appendChild(t);
+      if (stream){
+        var v = document.createElement("video");
+        v.className = "p-chip-video"; v.autoplay = true; v.playsInline = true; v.muted = true;
+        v.srcObject = stream;
+        var vp = v.play(); if (vp && vp.catch) vp.catch(function(){});
+        c.appendChild(v);
+      } else {
+        var av = document.createElement("span");
+        av.className = "avatar " + peerColor(id || clientId);
+        av.textContent = (name || "؟").trim().charAt(0) || "؟";
+        c.appendChild(av);
+      }
+      var t = document.createElement("span"); t.className = "p-chip-name"; t.textContent = name || "مشارك";
+      c.appendChild(t);
       chipsEl.appendChild(c);
     }
-    chip(user.name || "أنت", clientId);
-    ids.forEach(function(id){ chip((peers[id] && peers[id].name) || "مشارك", id); });
+    chip(user.name || "أنت", clientId, camStream);
+    ids.forEach(function(id){
+      var tile = tileFor(id);
+      chip((peers[id] && peers[id].name) || "مشارك", id, tile && tile.camStream ? tile.camStream : null);
+    });
   }
   function showMediaAlert(action, title, text){
     lastMediaAction = action;
@@ -2871,8 +2894,7 @@
     if (waiting) waiting.style.display = ids.length ? "none" : "flex";
     if (ids.length) setSyncStatus(true, fsmTf("mtg.syncLive", "المزامنة: متصلة — " + total + " مشارك بنفس الغرفة " + roomCode, { total: total, code: roomCode }));
     else if (wsJoined) setSyncStatus(true, fsmTf("mtg.syncWait", "المزامنة: متصل بغرفة " + roomCode + " على خادم الشركة — بانتظار مشارك يدخل بنفس الرمز", { code: roomCode }));
-    var alone = $("aloneCard");
-    if (alone) alone.classList.toggle("show", ids.length === 0);
+    updateAloneCard();
     if (shareStream) updatePresenterChips();
     if (isCompanion) renderPopoutChips(ids);
     refreshShareWait();
@@ -4192,6 +4214,7 @@
     var ids = Object.keys(waitingList);
     var wc = $("waitingCount"); if (wc) wc.textContent = String(ids.length);
     var htc = $("hostTabCount"); if (htc){ htc.textContent = String(ids.length); htc.classList.toggle("hidden", !ids.length); }
+    var _mb = $("moreBtn"); if (_mb) _mb.classList.toggle("has-waiting", ids.length > 0);
     list.innerHTML = "";
     if (!ids.length){
       var p = document.createElement("p"); p.className = "hint";
@@ -4494,6 +4517,10 @@
   $("copyCodeBtn").addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
   var _ctb = $("copyTopCodeBtn"); if (_ctb) _ctb.addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
   var _ecb = $("emptyCopyBtn"); if (_ecb) _ecb.addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
+  var _eclb = $("emptyCopyLinkBtn"); if (_eclb) _eclb.addEventListener("click", function(){
+    var qsE = new URLSearchParams(window.location.search || ""); qsE.set("room", roomCode);
+    copyText(window.location.origin + window.location.pathname + "?" + qsE.toString(), fsmT("mtg.linkCopied", "تم نسخ رابط الغرفة"));
+  });
   /* Copy the current page link with this room in it (?room=…), so the
      colleague opens the exact same room straight from the link. */
   $("copyLinkBtn").addEventListener("click", function(){
@@ -5046,7 +5073,7 @@
   /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are
      built from the real toolbar buttons (icon + label cloned), so the sheet
      always matches the toolbar; tapping one clicks the real button. */
-  var MORE_BTNS = ["ptrBtn", "drawBtn", "clearBtn", "reactBtn", "peopleBtn", "chatBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
+  var MORE_BTNS = ["drawBtn", "clearBtn", "reactBtn", "peopleBtn", "chatBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
   function buildMoreSheet(){
     var grid = $("moreGrid"); if (!grid) return;
     grid.innerHTML = "";
