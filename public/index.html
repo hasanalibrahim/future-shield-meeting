@@ -26,7 +26,7 @@
       </div>
     </div>
     <div class="top-toggles">
-      <button class="toggle-btn lang-toggle" type="button" aria-label="تغيير اللغة / Change language"><span class="theme-icon lang-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3Z"/></svg></span><span class="toggle-label lang-label">English</span></button>
+      <button class="toggle-btn lang-toggle" type="button" aria-label="تغيير اللغة / Change language"><span class="lang-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3Z"/></svg></span><span class="toggle-label lang-label">English</span></button>
       <button class="toggle-btn theme-toggle" type="button" aria-label="تبديل المظهر"><span class="theme-icon"></span><span class="toggle-label theme-label">فاتح</span></button>
     </div>
     <a class="brand-link" href="https://www.thefutureshield.com/" target="_blank" rel="noopener"><span class="dot"></span> thefutureshield.com</a>
@@ -49,38 +49,55 @@
         <h2 data-i18n="entry.title">الدخول إلى الاجتماع</h2>
         <p class="hint" data-i18n="entry.hint">سجّل باسمك وبريدك الإلكتروني فقط — ثوانٍ وتدخل. يظهر اسمك داخل الاجتماع وعلى مؤشرك.</p>
         <form id="joinForm" novalidate>
-          <div class="field" id="fName">
-            <label for="inName" data-i18n="entry.name">الاسم الكامل</label>
-            <input id="inName" type="text" placeholder="مثال: حسن محمد" data-i18n-ph="entry.namePh" autocomplete="name" />
-            <div class="err" data-i18n="entry.nameErr">اكتب اسمك حتى يتعرّف عليك الفريق داخل الاجتماع.</div>
-          </div>
-          <div class="field" id="fEmail">
-            <label for="inEmail" data-i18n="entry.email">البريد الإلكتروني</label>
-            <input id="inEmail" type="email" placeholder="name@company.com" autocomplete="email" dir="ltr" style="text-align:left" />
-            <div class="err" data-i18n="entry.emailErr">اكتب بريدًا إلكترونيًا صحيحًا.</div>
-          </div>
-          <button class="join-btn start-meeting-btn" id="startNewMeetingBtn" type="button" data-i18n="entry.startNew">ابدأ اجتماعًا جديدًا</button>
-          <p class="hint start-meeting-hint" data-i18n="entry.startNewHint">لا تحتاج إلى إنشاء رمز بنفسك؛ يُنشأ رمز الاجتماع تلقائيًا عند البدء.</p>
-          <div class="divider" data-i18n="entry.orJoinExisting">أو انضم إلى اجتماع موجود</div>
-          <div class="field" id="fCode">
-            <label for="inCode" data-i18n-html="entry.code">رمز الغرفة <span class="opt">— للانضمام إلى اجتماع موجود</span></label>
-            <input id="inCode" class="code-in" type="text" placeholder="FS-000000" maxlength="12" autocomplete="off" />
-            <div class="err" data-i18n="entry.codeErr">اكتب رمز الاجتماع الموجود الذي أرسله إليك المضيف، أو ابدأ اجتماعًا جديدًا من الزر أعلاه.</div>
-          </div>
-          <button class="join-btn join-existing-btn" type="submit" id="joinSubmitBtn" data-i18n="entry.join">ادخل الاجتماع</button>
+          <section class="entry-section entry-identity" aria-labelledby="entryIdentityTitle">
+            <h3 id="entryIdentityTitle" data-i18n="entry.identityTitle">بيانات الدخول</h3>
+            <p class="entry-section-desc" data-i18n="entry.identityDesc">اكتب اسمك وبريدك الإلكتروني مرة واحدة، ثم اختر بدء اجتماع أو الانضمام إلى اجتماع أو فتح مساحات العمل.</p>
+            <div class="field" id="fName">
+              <label for="inName" data-i18n="entry.name">الاسم الكامل</label>
+              <input id="inName" type="text" placeholder="مثال: حسن محمد" data-i18n-ph="entry.namePh" autocomplete="name" />
+              <div class="err" data-i18n="entry.nameErr">اكتب اسمك حتى يتعرّف عليك الفريق داخل الاجتماع.</div>
+            </div>
+            <div class="field" id="fEmail">
+              <label for="inEmail" data-i18n="entry.email">البريد الإلكتروني</label>
+              <input id="inEmail" type="email" placeholder="name@company.com" autocomplete="email" dir="ltr" style="text-align:left" />
+              <div class="err" data-i18n="entry.emailErr">اكتب بريدًا إلكترونيًا صحيحًا.</div>
+            </div>
+          </section>
+
+          <section class="entry-section entry-start" aria-labelledby="entryStartTitle">
+            <h3 id="entryStartTitle" data-i18n="entry.startTitle">اجتماع جديد</h3>
+            <p class="entry-section-desc" data-i18n="entry.startNewHint">يُنشأ رمز الاجتماع تلقائيًا وتدخل مباشرة؛ لا تحتاج إلى إنشاء رمز بنفسك.</p>
+            <button class="join-btn start-meeting-btn" id="startNewMeetingBtn" type="button" data-i18n="entry.startNew">ابدأ اجتماعًا جديدًا</button>
+          </section>
+
+          <section class="entry-section entry-join" aria-labelledby="entryJoinTitle">
+            <h3 id="entryJoinTitle" data-i18n="entry.joinTitle">انضم إلى اجتماع موجود</h3>
+            <p class="entry-section-desc" data-i18n="entry.joinDesc">استخدم رمز الاجتماع أو رابطه الذي أرسله إليك المضيف.</p>
+            <div class="field" id="fCode">
+              <label for="inCode" data-i18n-html="entry.code">رمز الغرفة <span class="opt">— للانضمام إلى اجتماع موجود</span></label>
+              <input id="inCode" class="code-in" type="text" placeholder="FS-000000" maxlength="12" autocomplete="off" />
+              <div class="err" data-i18n="entry.codeErr">اكتب رمز الاجتماع الموجود الذي أرسله إليك المضيف، أو ابدأ اجتماعًا جديدًا من القسم أعلاه.</div>
+            </div>
+            <button class="join-btn join-existing-btn" type="submit" id="joinSubmitBtn" data-i18n="entry.join">ادخل الاجتماع</button>
+            <p class="entry-section-desc entry-request-desc" data-i18n="entry.requestDesc">إذا لم يكن لديك رمز، اطلب موافقة المضيف وانتظر قبوله.</p>
+            <button class="create-btn" id="requestEntryBtn" type="button" data-i18n="entry.request">ليس لديك رمز؟ اطلب الدخول من المضيف</button>
+            <p class="hint hidden" id="requestHint" data-i18n="entry.requestHint">وضع طلب الدخول: اكتب اسمك وبريدك الإلكتروني ورمز الغرفة (أو افتح رابط طلب الدخول الذي أرسله لك المضيف)، واضغط «اطلب الدخول» — تبقى في غرفة الانتظار حتى يوافق عليك المضيف. من لديه الرمز يدخل مباشرة دون انتظار.</p>
+            <details class="link-backup">
+              <summary data-i18n="entry.linkQ">لديك رابط اجتماع؟ ادخل بالرابط (خيار احتياطي)</summary>
+              <div class="row">
+                <input id="inLink" type="url" placeholder="https://meet.thefutureshield.com/FS-000000" />
+                <button id="linkJoinBtn" type="button" data-i18n="entry.linkBtn">استخراج الرمز والدخول</button>
+              </div>
+            </details>
+          </section>
         </form>
-        <button class="create-btn" id="requestEntryBtn" type="button" data-i18n="entry.request">ليس لديك رمز؟ اطلب الدخول من المضيف</button>
-        <p class="hint hidden" id="requestHint" data-i18n="entry.requestHint">وضع طلب الدخول: اكتب اسمك وبريدك الإلكتروني ورمز الغرفة (أو افتح رابط طلب الدخول الذي أرسله لك المضيف)، واضغط «اطلب الدخول» — تبقى في غرفة الانتظار حتى يوافق عليك المضيف. من لديه الرمز يدخل مباشرة دون انتظار.</p>
-        <div class="divider">أو</div>
-        <button class="create-btn ws-entry-btn" id="openWorkspaceBtn" type="button" data-i18n="entry.openWs">افتح مساحات العمل</button>
-        <p class="hint" data-i18n="entry.openWsHint">دون رمز غرفة — باسمك وبريدك الإلكتروني فقط، تدخل لوحة مشاريعك.</p>
-        <details class="link-backup">
-          <summary data-i18n="entry.linkQ">لديك رابط اجتماع؟ ادخل بالرابط (خيار احتياطي)</summary>
-          <div class="row">
-            <input id="inLink" type="url" placeholder="https://meet.thefutureshield.com/FS-000000" />
-            <button id="linkJoinBtn" type="button" data-i18n="entry.linkBtn">استخراج الرمز والدخول</button>
-          </div>
-        </details>
+
+        <section class="entry-section entry-workspace" aria-labelledby="entryWorkspaceTitle">
+          <h3 id="entryWorkspaceTitle" data-i18n="entry.workspaceTitle">مساحات العمل</h3>
+          <p class="entry-section-desc" data-i18n="entry.workspaceDesc">قسم منفصل عن الاجتماع للمشاريع والملفات والمهام والملاحظات والروابط.</p>
+          <button class="create-btn ws-entry-btn" id="openWorkspaceBtn" type="button" data-i18n="entry.openWs">افتح مساحات العمل</button>
+          <p class="hint" data-i18n="entry.openWsHint">باسمك وبريدك الإلكتروني فقط، تدخل لوحة مشاريعك.</p>
+        </section>
         <p class="privacy-note" data-i18n="entry.privacy">الدخول سريع دون كلمة مرور: نستخدم اسمك وبريدك الإلكتروني للتعريف بك داخل الجلسة فقط.</p>
         <p class="about-link"><a href="about.html" data-i18n="entry.about">دليل الاجتماع</a></p>
         <div class="device-test">
@@ -137,7 +154,7 @@
         <button class="app-nav-btn app-nav-meeting" id="dashNewMeetingBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg><span data-i18n="nav.newMeeting">اجتماع جديد</span></button>
       </div>
       <div class="top-toggles">
-        <button class="toggle-btn lang-toggle" type="button" aria-label="تغيير اللغة / Change language"><span class="theme-icon lang-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3Z"/></svg></span><span class="toggle-label lang-label">English</span></button>
+        <button class="toggle-btn lang-toggle" type="button" aria-label="تغيير اللغة / Change language"><span class="lang-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3Z"/></svg></span><span class="toggle-label lang-label">English</span></button>
         <button class="toggle-btn theme-toggle" type="button" aria-label="تبديل المظهر"><span class="theme-icon"></span><span class="toggle-label theme-label">فاتح</span></button>
       </div>
       <div class="app-nav-user"><span class="avatar" id="dashUserAvatar">؟</span><span id="dashUserName">ضيف</span><button class="mini-btn" id="dashLogoutBtn" type="button" data-i18n="nav.logout">تسجيل الخروج</button></div>
@@ -309,6 +326,13 @@
 
     <div class="layout" id="roomLayout">
       <div class="stage-card">
+        <div class="meeting-main-head">
+          <div>
+            <h2 data-i18n="mtg.mainTitle">الاجتماع والمشاركة</h2>
+            <p data-i18n="mtg.mainDesc">الشاشة الرئيسية وأدوات الشرح: شارك، أشِر، ارسم، وتحدّث مع فريقك. مساحات العمل قسم منفصل.</p>
+          </div>
+          <span class="meeting-main-badge" data-i18n="mtg.mainBadge">القسم الرئيسي</span>
+        </div>
         <div class="media-alert" id="mediaAlert" role="alert">
           <div class="ma-body"><strong id="mediaAlertTitle"></strong><span id="mediaAlertText"></span></div>
           <div class="ma-actions">
@@ -502,9 +526,10 @@
 
         <div class="panel tab-panel" id="permPanel">
           <h2 data-i18n="perm.title">صلاحية التحكم بالماوس</h2>
-          <div class="perm-state" id="permState" data-i18n="perm.off">التحكم غير مفعّل. أي شخص يطلب التحكم لا يستطيع تحريك الماوس إلا بعد موافقتك من نافذة تأكيد.</div>
+          <div class="perm-status-row"><span class="perm-status-chip" id="permStatusChip" data-i18n="perm.inactive">التحكم غير مفعّل</span></div>
+          <div class="perm-state" id="permState" data-i18n="perm.off">أي شخص يطلب التحكم لا يستطيع تحريك الماوس إلا بعد موافقتك من نافذة تأكيد.</div>
           <div class="perm-actions">
-            <button class="mini-btn" id="revokeBtn" type="button" disabled data-i18n="perm.stop">إيقاف التحكم فورًا</button>
+            <button class="mini-btn danger-mini perm-stop-btn hidden" id="revokeBtn" type="button" data-i18n="perm.stop">إيقاف التحكم فورًا</button>
           </div>
         </div>
 

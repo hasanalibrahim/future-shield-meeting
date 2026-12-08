@@ -99,6 +99,23 @@
      control to; controlRequestFrom = colleague asking me; controlTarget =
      colleague I asked. OS-mouse control is NOT part of this — Phase 2. */
   var controlActive = false, controlGrantedTo = "", controlRequestFrom = "", controlTarget = "";
+  function syncControlUI(){
+    var active = !!(controlGranted || controlActive);
+    var chip = $("permStatusChip"), btn = $("revokeBtn"), state = $("permState");
+    if (chip){
+      chip.textContent = fsmT(active ? "perm.active" : "perm.inactive", active ? "التحكم مفعّل الآن" : "التحكم غير مفعّل");
+      chip.classList.toggle("active", active);
+    }
+    if (btn){
+      btn.classList.toggle("hidden", !active);
+      btn.disabled = !active;
+    }
+    if (state && !active){
+      state.classList.remove("granted");
+      state.textContent = fsmT("perm.off", "أي شخص يطلب التحكم لا يستطيع تحريك الماوس إلا بعد موافقتك من نافذة تأكيد.");
+    }
+  }
+  window.addEventListener("fsm-lang", syncControlUI);
   var drawing = false, lastX = 0, lastY = 0;
   var t0 = null, timerInt = null;
   var testStream = null;
@@ -3019,6 +3036,7 @@
       if (d.to !== clientId) return;
       if (d.approved){
         controlActive = true;
+        syncControlUI();
         say(fsmT("mtg.s_ctrlGranted", "تمت الموافقة — أنت تتحكم الآن. مؤشرك يظهر عند زميلك بعلامة «يتحكم»، ونقراتك تظهر وميضًا على شاشته. أوقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا» بلوحة الصلاحيات."));
         showTag("أنت تتحكم الآن — مؤشرك مسيطر");
       } else {
@@ -3031,15 +3049,13 @@
       if (d.to !== clientId) return;
       if (controlGrantedTo === d.from || controlGranted){
         controlGranted = false; controlGrantedTo = "";
-        var ps0 = $("permState");
-        ps0.classList.remove("granted");
-        ps0.textContent = "التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.";
-        $("revokeBtn").disabled = true;
+        syncControlUI();
         renderPeers();
         say(fsmT("mtg.s_ctrlStopped", "توقف التحكم فورًا وعادت السيطرة الكاملة إليك."));
       }
       if (controlActive){
         controlActive = false; controlTarget = "";
+        syncControlUI();
         say(fsmT("mtg.s_ctrlStoppedByPeer", "أوقف زميلك التحكم — عاد مؤشرك مؤشرًا عاديًا."));
       }
       return;
@@ -5105,22 +5121,20 @@
     if (grantedTo) roomSend({ type: "control-response", approved: true, to: grantedTo });
     var ps = $("permState");
     ps.classList.add("granted");
-    ps.innerHTML = "<strong>سمحت بالتحكم داخل المتصفح.</strong> مؤشر زميلك يظهر عندك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك. تقدر توقفه فورًا بأي لحظة من الزر تحت.";
-    $("revokeBtn").disabled = false;
+    ps.textContent = fsmT("perm.activeDesc", "يمكنك إيقاف التحكم فورًا في أي لحظة من الزر الأحمر أدناه.");
+    syncControlUI();
     renderPeers();
     showTag("تم منح التحكم — مؤشر زميلك مسيطر الآن");
     say(fsmT("mtg.s_ctrlGrantedPeer", "انمنح التحكم. زميلك يستطيع أن يأشّر وينقّر داخل المتصفح فقط — ماوس نظام التشغيل لا يتحرك، وهذا يحتاج تطبيق سطح مكتب (مرحلة ثانية)."));
   });
+  syncControlUI();
   $("revokeBtn").addEventListener("click", function(){
     if (controlGrantedTo) roomSend({ type: "control-stop", to: controlGrantedTo });
     if (controlTarget) roomSend({ type: "control-stop", to: controlTarget });
     controlGranted = false; controlGrantedTo = "";
     controlActive = false; controlTarget = "";
     ghostPtr.classList.remove("show");
-    var ps = $("permState");
-    ps.classList.remove("granted");
-    ps.textContent = "التحكم غير مفعّل. أي شخص يطلب التحكم، ما يقدر يحرّك ماوسك إلا بعد ما توافق أنت من نافذة تأكيد.";
-    $("revokeBtn").disabled = true;
+    syncControlUI();
     renderPeers();
     say(fsmT("mtg.s_ctrlStopped", "توقف التحكم فورًا وعادت السيطرة الكاملة إليك."));
   });

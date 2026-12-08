@@ -1262,3 +1262,58 @@ body.popout #roomLayout > #roomAside{ display:none !important; }
 
 /* Core controls never idle-hide into invisibility. */
 .toolbar.idle{ opacity:1 !important; pointer-events:auto !important; transform:none !important; }
+
+/* ===== FS-SHARE-MAIN-2026-12-08: distinct toggles, grouped entry,
+   Share as the main meeting section, readable control status ===== */
+.lang-icon,.theme-toggle .theme-icon{ display:inline-flex; align-items:center; justify-content:center; flex:none; }
+.lang-toggle{ border-color:var(--gold-border); background:var(--gold-soft); color:var(--ink); }
+.lang-toggle .lang-icon{ color:var(--gold-bright); }
+.theme-toggle{ background:var(--surface-2); color:var(--ink); }
+.theme-toggle .theme-icon{ color:var(--gold-bright); }
+[data-theme="light"] .lang-toggle{ background:#FFF7E0; color:#0E1626; border-color:#A67C2E; }
+[data-theme="light"] .lang-toggle .lang-icon{ color:#7A5514; }
+[data-theme="light"] .theme-toggle{ background:#0E1626; color:#FFFFFF; border-color:#0E1626; }
+[data-theme="light"] .theme-toggle .theme-icon{ color:#F0D488; }
+
+.entry-section{ border:1px solid var(--line); border-radius:16px; padding:16px; margin-top:14px; background:var(--surface-2); }
+.entry-section h3{ margin:0 0 6px; font-size:1.05rem; line-height:1.45; color:var(--ink); }
+.entry-section-desc{ margin:0 0 12px; color:var(--ink-soft); font-size:.92rem; line-height:1.65; }
+.entry-identity{ background:var(--surface); }
+.entry-start{ border-color:var(--gold-border); background:var(--gold-soft); }
+.entry-join{ background:var(--surface); }
+.entry-workspace{ border-style:dashed; background:var(--surface-2); }
+.entry-section .field:last-of-type{ margin-bottom:0; }
+.entry-section .join-btn,.entry-section .create-btn{ width:100%; min-height:52px; }
+.entry-request-desc{ margin:14px 0 8px; }
+.entry-section .link-backup{ margin-top:12px; }
+.entry-workspace .hint{ margin:8px 0 0; text-align:center; }
+
+.meeting-main-head{ flex:none; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:2px 2px 10px; }
+.meeting-main-head h2{ margin:0; font-size:1.15rem; line-height:1.4; color:var(--ink); }
+.meeting-main-head p{ margin:3px 0 0; color:var(--ink-soft); font-size:.88rem; line-height:1.55; }
+.meeting-main-badge{ flex:none; padding:5px 10px; border-radius:999px; background:linear-gradient(180deg,#F0D488,#C9A24B); color:#1A1405; font-size:.78rem; font-weight:800; }
+@media (max-width:640px){
+  .meeting-main-head{ padding-bottom:7px; }
+  .meeting-main-head h2{ font-size:1rem; }
+  .meeting-main-head p{ font-size:.8rem; }
+  .meeting-main-badge{ display:none; }
+  .entry-section{ padding:14px; }
+}
+/* Restore the full labelled professional toolbar on tablet/desktop.
+   Mobile keeps core controls + a clearly labelled More sheet. */
+@media (min-width:861px){
+  .toolbar .secondary,.toolbar .contextual,.toolbar:not(.share-live) .contextual{ display:flex !important; }
+  .toolbar .tbtn > span:last-child{ display:block !important; }
+  #moreBtn{ display:none !important; }
+}
+@media (max-width:860px){
+  #moreBtn{ display:flex !important; }
+}
+.perm-status-row{ margin:0 0 10px; }
+.perm-status-chip{ display:inline-flex; align-items:center; min-height:36px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:var(--surface-3); color:var(--ink); font-weight:800; font-size:.9rem; }
+.perm-status-chip.active{ background:#9E2424; border-color:#E57373; color:#FFFFFF; }
+[data-theme="light"] .perm-status-chip{ background:#EEF2F8; color:#0E1626; border-color:#B9C6D8; }
+[data-theme="light"] .perm-status-chip.active{ background:#9E2424; color:#FFFFFF; border-color:#9E2424; }
+.perm-actions{ margin-top:12px; }
+.perm-stop-btn{ width:100%; min-height:52px; justify-content:center; background:linear-gradient(180deg,#C93A3A,#9E2424) !important; color:#FFFFFF !important; border-color:#E57373 !important; font-size:1rem; font-weight:800; }
+.perm-stop-btn.hidden{ display:none !important; }

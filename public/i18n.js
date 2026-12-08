@@ -45,13 +45,21 @@
       "feat.5d": "لكل اجتماع رمز يُنشأ تلقائيًا عند البدء، وتبقى الغرفة مفتوحة ما دام الفريق داخلها.",
       "entry.title": "الدخول إلى الاجتماع",
       "entry.hint": "سجّل باسمك وبريدك الإلكتروني فقط — ثوانٍ وتدخل. يظهر اسمك داخل الاجتماع وعلى مؤشرك.",
+      "entry.identityTitle": "بيانات الدخول",
+      "entry.identityDesc": "اكتب اسمك وبريدك الإلكتروني مرة واحدة، ثم اختر بدء اجتماع أو الانضمام إلى اجتماع أو فتح مساحات العمل.",
+      "entry.startTitle": "اجتماع جديد",
+      "entry.joinTitle": "انضم إلى اجتماع موجود",
+      "entry.joinDesc": "استخدم رمز الاجتماع أو رابطه الذي أرسله إليك المضيف.",
+      "entry.requestDesc": "إذا لم يكن لديك رمز، اطلب موافقة المضيف وانتظر قبوله.",
+      "entry.workspaceTitle": "مساحات العمل",
+      "entry.workspaceDesc": "قسم منفصل عن الاجتماع للمشاريع والملفات والمهام والملاحظات والروابط.",
       "entry.name": "الاسم الكامل",
       "entry.namePh": "مثال: حسن محمد",
       "entry.nameErr": "اكتب اسمك حتى يتعرّف عليك الفريق داخل الاجتماع.",
       "entry.email": "البريد الإلكتروني",
       "entry.emailErr": "اكتب بريدًا إلكترونيًا صحيحًا.",
       "entry.startNew": "ابدأ اجتماعًا جديدًا",
-      "entry.startNewHint": "لا تحتاج إلى إنشاء رمز بنفسك؛ يُنشأ رمز الاجتماع تلقائيًا عند البدء.",
+      "entry.startNewHint": "يُنشأ رمز الاجتماع تلقائيًا وتدخل مباشرة؛ لا تحتاج إلى إنشاء رمز بنفسك.",
       "entry.orJoinExisting": "أو انضم إلى اجتماع موجود",
       "entry.code": "رمز الغرفة <span class=\"opt\">— للانضمام إلى اجتماع موجود</span>",
       "entry.codeErr": "اكتب رمز الاجتماع الموجود الذي أرسله إليك المضيف، أو ابدأ اجتماعًا جديدًا من الزر أعلاه.",
@@ -61,7 +69,7 @@
       "entry.requestBack": "رجوع — لديّ الرمز، أريد الدخول مباشرة",
       "entry.requestHint": "وضع طلب الدخول: اكتب اسمك وبريدك الإلكتروني ورمز الغرفة (أو افتح رابط طلب الدخول الذي أرسله لك المضيف)، واضغط «اطلب الدخول» — تبقى في غرفة الانتظار حتى يوافق عليك المضيف. من لديه الرمز يدخل مباشرة دون انتظار.",
       "entry.openWs": "افتح مساحات العمل",
-      "entry.openWsHint": "دون رمز غرفة — باسمك وبريدك الإلكتروني فقط، تدخل لوحة مشاريعك.",
+      "entry.openWsHint": "باسمك وبريدك الإلكتروني فقط، تدخل لوحة مشاريعك.",
       "entry.linkQ": "لديك رابط اجتماع؟ ادخل بالرابط (خيار احتياطي)",
       "entry.linkBtn": "استخراج الرمز والدخول",
       "entry.privacy": "الدخول سريع دون كلمة مرور: نستخدم اسمك وبريدك الإلكتروني للتعريف بك داخل الجلسة فقط.",
@@ -216,6 +224,9 @@
       "alone.copyCode": "نسخ الرمز",
       "alone.copyLink": "نسخ رابط الغرفة",
       "mtg.emptyTitle": "بانتظار مشاركة الشاشة",
+      "mtg.mainTitle": "الاجتماع والمشاركة",
+      "mtg.mainDesc": "الشاشة الرئيسية وأدوات الشرح: شارك، أشِر، ارسم، وتحدّث مع فريقك. مساحات العمل قسم منفصل.",
+      "mtg.mainBadge": "القسم الرئيسي",
       "mtg.emptyText": "شارك شاشتك أو شغّل كاميرتك ليبدأ الاجتماع — يرى الجميع ما تشاركه هنا بوضوح كامل وبدون قصّ.",
       "mtg.codeLabel": "رمز الغرفة:",
       "mtg.copyCode": "نسخ الرمز",
@@ -293,8 +304,11 @@
       "host.waiting": "بانتظار الموافقة",
       "host.waitEmpty": "لا يوجد أحد بانتظار الدخول حاليًا.",
       "perm.title": "صلاحية التحكم بالماوس",
-      "perm.off": "التحكم غير مفعّل. أي شخص يطلب التحكم لا يستطيع تحريك الماوس إلا بعد موافقتك من نافذة تأكيد.",
+      "perm.off": "أي شخص يطلب التحكم لا يستطيع تحريك الماوس إلا بعد موافقتك من نافذة تأكيد.",
       "perm.stop": "إيقاف التحكم فورًا",
+      "perm.inactive": "التحكم غير مفعّل",
+      "perm.active": "التحكم مفعّل الآن",
+      "perm.activeDesc": "يمكنك إيقاف التحكم فورًا في أي لحظة من الزر الأحمر أدناه.",
       "chat.title": "محادثة الاجتماع",
       "chat.sysName": "النظام",
       "chat.sys": "فُتحت الغرفة. الاجتماع دون حدّ زمني — يبقى يعمل حتى تنهيه.",
@@ -430,13 +444,21 @@
       "feat.5d": "Every meeting gets a code created automatically when it starts, and the room stays open as long as the team is inside.",
       "entry.title": "Join the meeting",
       "entry.hint": "Sign in with your name and email only — seconds and you're in. Your name appears inside the meeting and on your pointer.",
+      "entry.identityTitle": "Sign-in details",
+      "entry.identityDesc": "Enter your name and email once, then choose to start a meeting, join a meeting, or open Workspaces.",
+      "entry.startTitle": "New meeting",
+      "entry.joinTitle": "Join an existing meeting",
+      "entry.joinDesc": "Use the meeting code or link the host sent you.",
+      "entry.requestDesc": "If you do not have a code, request the host's approval and wait to be admitted.",
+      "entry.workspaceTitle": "Workspaces",
+      "entry.workspaceDesc": "A separate section from the meeting for projects, files, tasks, notes, and links.",
       "entry.name": "Full name",
       "entry.namePh": "Example: Hasan Mohammed",
       "entry.nameErr": "Enter your name so the team recognises you inside the meeting.",
       "entry.email": "Email",
       "entry.emailErr": "Enter a valid email address.",
       "entry.startNew": "Start a new meeting",
-      "entry.startNewHint": "You do not need to create a code yourself; the meeting code is created automatically when you start.",
+      "entry.startNewHint": "The meeting code is created automatically and you enter directly; you do not need to create a code yourself.",
       "entry.orJoinExisting": "Or join an existing meeting",
       "entry.code": "Room code <span class=\"opt\">— to join an existing meeting</span>",
       "entry.codeErr": "Enter the existing meeting code the host sent you, or start a new meeting with the button above.",
@@ -446,7 +468,7 @@
       "entry.requestBack": "Back — I have the code, let me join directly",
       "entry.requestHint": "Request-entry mode: enter your name, email and room code (or open the entry-request link the host sent you), then press “Request entry” — you stay in the waiting room until the host approves you. Anyone with the code joins directly without waiting.",
       "entry.openWs": "Open Workspaces",
-      "entry.openWsHint": "No room code — with your name and email only, you enter your projects dashboard.",
+      "entry.openWsHint": "With your name and email only, you enter your projects dashboard.",
       "entry.linkQ": "Have a meeting link? Join with the link (backup option)",
       "entry.linkBtn": "Extract the code and join",
       "entry.privacy": "Fast sign-in with no password: we use your name and email only to identify you inside the session.",
@@ -601,6 +623,9 @@
       "alone.copyCode": "Copy code",
       "alone.copyLink": "Copy room link",
       "mtg.emptyTitle": "Waiting for a screen share",
+      "mtg.mainTitle": "Meeting and sharing",
+      "mtg.mainDesc": "The main screen and explanation tools: share, point, draw, and talk with your team. Workspaces are a separate section.",
+      "mtg.mainBadge": "Main section",
       "mtg.emptyText": "Share your screen or turn on your camera to start the meeting — everyone will see what you share here, in full clarity, without cropping.",
       "mtg.codeLabel": "Room code:",
       "mtg.copyCode": "Copy code",
@@ -678,8 +703,11 @@
       "host.waiting": "Waiting for approval",
       "host.waitEmpty": "Nobody is waiting to enter right now.",
       "perm.title": "Mouse control permission",
-      "perm.off": "Control is off. Anyone who requests control cannot move your mouse until you approve it from a confirmation dialog.",
+      "perm.off": "Anyone who requests control cannot move your mouse until you approve it from a confirmation dialog.",
       "perm.stop": "Stop control immediately",
+      "perm.inactive": "Control is off",
+      "perm.active": "Control is active now",
+      "perm.activeDesc": "You can stop control immediately at any time with the red button below.",
       "chat.title": "Meeting chat",
       "chat.sysName": "System",
       "chat.sys": "The room is open. The meeting has no time limit — it keeps running until you end it.",
@@ -840,7 +868,7 @@
     });
     /* Language toggle always shows the OTHER language's name. */
     document.querySelectorAll(".lang-label").forEach(function(el){
-      el.textContent = (l === "ar") ? "English" : "عربي";
+      el.textContent = (l === "ar") ? "English" : "العربية";
     });
     /* FS-UI3-STEP5: tell dynamic lists (Workspace cards/tasks/notes/links)
        to re-render so their JS-set strings follow the new language. */
@@ -854,7 +882,7 @@
   function paintThemeChrome(){
     /* Theme toggle shows the icon + name of the theme you switch TO. */
     var target = (theme === "dark") ? "light" : "dark";
-    document.querySelectorAll(".theme-icon").forEach(function(el){
+    document.querySelectorAll(".theme-toggle .theme-icon").forEach(function(el){
       el.innerHTML = (target === "light") ? IC.sun : IC.moon;
     });
     document.querySelectorAll(".theme-label").forEach(function(el){
