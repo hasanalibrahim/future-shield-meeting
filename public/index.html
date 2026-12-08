@@ -133,7 +133,7 @@
       <div class="app-nav-brand"><img class="app-nav-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="الشعار الرسمي لـ The Future Shield" width="38" height="38" onerror="this.style.display='none'" /><span class="app-nav-title" data-i18n="nav.title">مساحات العمل</span></div>
       <div class="app-nav-links">
         <button class="app-nav-btn active" id="dashProjectsBtn" type="button" data-i18n="nav.projects">المشاريع</button>
-        <button class="app-nav-btn" id="dashNewMeetingBtn" type="button" data-i18n="nav.newMeeting">اجتماع جديد</button>
+        <button class="app-nav-btn app-nav-meeting" id="dashNewMeetingBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg><span data-i18n="nav.newMeeting">اجتماع جديد</span></button>
       </div>
       <div class="top-toggles">
         <button class="toggle-btn lang-toggle" type="button" aria-label="تغيير اللغة / Change language"><span class="theme-icon lang-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3Z"/></svg></span><span class="toggle-label lang-label">English</span></button>
@@ -142,6 +142,18 @@
       <div class="app-nav-user"><span class="avatar" id="dashUserAvatar">؟</span><span id="dashUserName">ضيف</span><button class="mini-btn" id="dashLogoutBtn" type="button" data-i18n="nav.logout">تسجيل الخروج</button></div>
     </nav>
   
+  <section class="meeting-entry" aria-labelledby="meetingEntryTitle">
+    <div class="meeting-entry-copy">
+      <span class="meeting-entry-kicker" data-i18n="dash.meetingKicker">الاجتماعات</span>
+      <h2 id="meetingEntryTitle" data-i18n="dash.meetingTitle">ابدأ اجتماعك أو انضم إليه</h2>
+      <p data-i18n="dash.meetingText">من هنا تدخل غرفة الاجتماع مباشرة: شارك شاشتك، وتحدث مع فريقك، واستخدم أزرار الاجتماع.</p>
+    </div>
+    <div class="meeting-entry-actions">
+      <button class="meeting-start-btn" id="dashStartMeetingBtn" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg><span data-i18n="dash.startMeeting">ابدأ اجتماعًا جديدًا</span></button>
+      <button class="meeting-join-btn" id="dashJoinMeetingBtn" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg><span data-i18n="dash.joinMeeting">انضم إلى اجتماع برمز</span></button>
+    </div>
+  </section>
+
   <section class="ws-section" id="wsSection" aria-label="مساحات العمل والمشاريع">
     <div class="ws-head">
       <div>

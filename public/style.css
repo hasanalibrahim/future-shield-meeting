@@ -1135,3 +1135,48 @@ body[data-screen="project"] #wsSection{ display:none !important; }
 body[data-screen="dashboard"] .brand, body[data-screen="project"] .brand,
 body[data-screen="dashboard"] footer, body[data-screen="project"] footer{ display:none; }
 .dialog-back{ z-index:140; }
+
+/* ===== Meeting entry visibility: Meeting is its own clear dashboard section ===== */
+.app-nav-btn.app-nav-meeting{ display:inline-flex; align-items:center; gap:7px; background:linear-gradient(180deg,#F0D488,#C9A24B); border-color:#E3C878; color:var(--gold-ink); box-shadow:0 6px 16px rgba(201,162,75,.28); }
+.app-nav-btn.app-nav-meeting:hover{ filter:brightness(1.04); }
+.meeting-entry{ display:flex; align-items:center; justify-content:space-between; gap:22px; flex-wrap:wrap; margin:0 0 4px; padding:22px; border:1px solid var(--gold-border); border-radius:var(--radius); background:linear-gradient(135deg,var(--gold-soft),var(--surface) 48%,var(--surface-2)); box-shadow:var(--shadow-1); box-sizing:border-box; }
+.meeting-entry-copy{ flex:1 1 320px; min-width:0; }
+.meeting-entry-kicker{ display:inline-flex; align-items:center; min-height:28px; padding:2px 11px; border:1px solid var(--gold-border); border-radius:999px; background:var(--gold-soft); color:var(--gold-bright); font-size:.82rem; font-weight:700; }
+.meeting-entry h2{ margin:9px 0 5px; font-size:1.55rem; line-height:1.35; color:var(--ink); }
+.meeting-entry p{ margin:0; color:var(--ink-soft); max-width:58ch; }
+.meeting-entry-actions{ display:flex; gap:10px; flex-wrap:wrap; align-items:stretch; }
+.meeting-start-btn,.meeting-join-btn{ display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:56px; padding:12px 20px; border-radius:999px; font:inherit; font-size:1rem; font-weight:700; cursor:pointer; transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease; }
+.meeting-start-btn{ border:1px solid #E3C878; background:linear-gradient(180deg,#F0D488,#C9A24B); color:var(--gold-ink); box-shadow:0 10px 24px rgba(201,162,75,.30); }
+.meeting-join-btn{ border:1px solid var(--line); background:var(--surface); color:var(--ink); box-shadow:var(--shadow-1); }
+.meeting-start-btn:hover,.meeting-join-btn:hover{ transform:translateY(-1px); }
+.meeting-join-btn:hover{ border-color:var(--gold-border); }
+.meeting-start-btn:focus-visible,.meeting-join-btn:focus-visible,.app-nav-btn.app-nav-meeting:focus-visible{ outline:3px solid var(--gold); outline-offset:3px; }
+.meeting-entry + .ws-section{ margin-top:22px; }
+body[data-screen="project"] .meeting-entry{ display:none !important; }
+.join-code-highlight{ border-radius:var(--radius-s); animation:joinCodePulse 1.2s ease 2; }
+.join-code-highlight input{ border-color:var(--gold) !important; box-shadow:0 0 0 4px var(--gold-soft),0 0 22px rgba(201,162,75,.35) !important; }
+@keyframes joinCodePulse{ 0%,100%{ background:transparent; } 50%{ background:var(--gold-soft); } }
+@media (prefers-reduced-motion: reduce){ .meeting-start-btn,.meeting-join-btn{ transition:none; } .join-code-highlight{ animation:none; } }
+@media (max-width:720px){
+  .meeting-entry{ padding:18px; gap:16px; }
+  .meeting-entry-actions{ width:100%; }
+  .meeting-start-btn,.meeting-join-btn{ flex:1 1 220px; }
+}
+@media (max-width:640px){
+  .app-nav{ gap:8px; padding:9px 10px; margin:10px 0 12px; border-radius:14px; }
+  .app-nav-brand{ gap:7px; }
+  .app-nav-logo{ width:32px; height:32px; }
+  .app-nav-title{ display:none; }
+  .app-nav-links{ gap:6px; }
+  .app-nav-btn{ min-height:44px; padding:7px 11px; font-size:.88rem; }
+  .top-toggles{ gap:6px; margin-inline-start:auto; }
+  .top-toggles .toggle-btn{ min-width:44px; min-height:44px; padding:7px 9px; justify-content:center; }
+  .top-toggles .toggle-label{ display:none; }
+  .app-nav-user{ width:100%; margin-inline-start:0; gap:8px; }
+  .app-nav-user #dashUserName{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .meeting-entry{ padding:16px; }
+  .meeting-entry h2{ font-size:1.32rem; }
+  .meeting-entry p{ font-size:.94rem; }
+  .meeting-entry-actions{ display:grid; grid-template-columns:1fr; }
+  .meeting-start-btn,.meeting-join-btn{ width:100%; min-height:56px; }
+}

@@ -4147,11 +4147,42 @@
   if (owb) owb.addEventListener("click", openWorkspaceFromLanding);
   var dlb = $("dashLogoutBtn");
   if (dlb) dlb.addEventListener("click", logoutToLanding);
-  var dnb = $("dashNewMeetingBtn");
-  if (dnb) dnb.addEventListener("click", function(){
+  function startMeetingFromDashboard(){
+    unlockAudio();
     if (user.name && user.email){ enterRoom(user.name, user.email, genCode(), { returnTo: "dashboard" }); return; }
     showLanding(); var nm = $("inName"); if (nm) nm.focus();
-  });
+  }
+  function joinMeetingByCodeFromDashboard(){
+    unlockAudio();
+    if (user.name) $("inName").value = user.name;
+    if (user.email) $("inEmail").value = user.email;
+    requestMode = false;
+    $("fCode").style.display = "";
+    $("requestHint").classList.add("hidden");
+    $("joinSubmitBtn").textContent = fsmT("entry.join", "ادخل الاجتماع");
+    $("requestEntryBtn").textContent = fsmT("entry.request", "ليس لديك رمز؟ اطلب الدخول من المضيف");
+    showLanding();
+    var codeField = $("fCode"), codeInput = $("inCode");
+    if (codeField){
+      codeField.classList.remove("join-code-highlight");
+      void codeField.offsetWidth;
+      codeField.classList.add("join-code-highlight");
+      window.setTimeout(function(){ codeField.classList.remove("join-code-highlight"); }, 2400);
+    }
+    window.setTimeout(function(){
+      if (codeInput){
+        codeInput.scrollIntoView({ block: "center", behavior: "smooth" });
+        codeInput.focus();
+        codeInput.select();
+      }
+    }, 60);
+  }
+  var dnb = $("dashNewMeetingBtn");
+  if (dnb) dnb.addEventListener("click", startMeetingFromDashboard);
+  var dsb = $("dashStartMeetingBtn");
+  if (dsb) dsb.addEventListener("click", startMeetingFromDashboard);
+  var djb = $("dashJoinMeetingBtn");
+  if (djb) djb.addEventListener("click", joinMeetingByCodeFromDashboard);
   var dpb = $("dashProjectsBtn");
   if (dpb) dpb.addEventListener("click", showDashboard);
   /* Lobby toggle: direct join (I have the code) <-> request entry (no code). */
