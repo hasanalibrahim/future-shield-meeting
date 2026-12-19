@@ -2561,7 +2561,7 @@
   function updateAloneCard(){
     var alone = $("aloneCard"); if (!alone) return;
     var hasPeers = Object.keys(peers || {}).length > 0;
-    alone.classList.toggle("show", !hasPeers && !!(shareStream || camStream));
+    alone.classList.toggle("show", !hasPeers && !!shareStream);
   }
   function updateMediaState(){
     var live = !!(shareStream || camStream || remoteShareStream || Object.keys(remotePeers).length);
@@ -4711,6 +4711,7 @@
     if (xl) xl.textContent = on ? "تصغير" : "تكبير الشاشة";
     var xb2 = $("expandStageBtn");
     if (xb2) xb2.setAttribute("aria-label", on ? "تصغير الشاشة" : "تكبير الشاشة");
+    if (window.requestAnimationFrame) requestAnimationFrame(function(){ fitCanvas(); });
     if (on) say(fsmT("mtg.s_theatreOn", "وضع المسرح: المسرح يملأ النافذة كلها — اضغط «خروج من المسرح» أو انقر نقرة مزدوجة على الشاشة للرجوع."));
   }
   $("zoomTheatreBtn").addEventListener("click", function(){
@@ -4724,6 +4725,7 @@
     setTheatre(!stageCard.classList.contains("theatre"));
   });
   document.addEventListener("fullscreenchange", function(){
+    if (window.requestAnimationFrame) requestAnimationFrame(function(){ fitCanvas(); });
     if (!document.fullscreenElement) say(fsmT("mtg.s_fsExit", "خرجت من ملء الشاشة."));
   });
 
@@ -4989,7 +4991,7 @@
         if (t.el.classList.contains("speaking") !== speaking){ t.el.classList.toggle("speaking", speaking); changed = true; }
       }
     });
-    if (changed) updateMediaState();
+    /* Speaking class only: do not rebuild presenter chips or hide pointers. */
   }, 300);
     /* FS-BATCH1: mute on entry. startMic(mutedOnStart=true) is used when
      joining: the mic starts MUTED (permission asked on the join gesture)
