@@ -286,7 +286,7 @@
     <div class="topbar">
       <div class="room-id">
         <img class="room-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="32" height="32" onerror="this.style.display='none'" />
-        <span class="room-name" data-i18n="top.roomName">غرفة اجتماع</span>
+        <span class="room-company">The Future Shield</span><span class="room-name" data-i18n="top.roomName">غرفة اجتماع</span>
         <button class="room-code-chip" id="copyTopCodeBtn" type="button" data-i18n-title="top.copyCode" title="نسخ الرمز"><span id="roomCodeChip">FS-000000</span> <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.5A2 2 0 0 1 2.5 13V4.5A2 2 0 0 1 4.5 2.5H13a2 2 0 0 1 2 2V5"/></svg></button>
         <span class="room-project-chip hidden" id="roomProjectChip"><span data-i18n="top.project">المشروع:</span> <b id="roomProjectName"></b> <button class="mini-btn" id="openProjectBtn" type="button" data-i18n="top.openProject">افتح المشروع</button></span>
         <span class="count" id="topCount">1/10</span>
@@ -393,11 +393,11 @@
         <div class="filmstrip" id="filmstrip">
           <div class="tile pip" id="tileMyShare">
             <video id="shareVideo" autoplay playsinline muted></video>
-            <div class="tname"><span class="live-dot"></span> معاينة شاشتك — تراها أنت فقط</div>
+            <button class="tile-size-btn" type="button" data-i18n-title="mtg.tileSize" title="تكبير أو تصغير النافذة" aria-label="تكبير أو تصغير النافذة">⤢</button><span class="tile-resize" aria-hidden="true"></span><div class="tname"><span class="live-dot"></span> معاينة شاشتك — تراها أنت فقط</div>
           </div>
           <div class="tile me" id="tileMyCam">
             <video id="camVideo" autoplay playsinline muted></video>
-            <div class="tname"><span class="avatar" id="myCamAvatar">؟</span><span id="myCamName">أنت</span></div>
+            <button class="tile-size-btn" type="button" data-i18n-title="mtg.tileSize" title="تكبير أو تصغير النافذة" aria-label="تكبير أو تصغير النافذة">⤢</button><span class="tile-resize" aria-hidden="true"></span><div class="tname"><span class="avatar" id="myCamAvatar">؟</span><span id="myCamName">أنت</span></div>
           </div>
           
           <div class="remote-tiles" id="remoteTiles"></div>
@@ -575,7 +575,7 @@
     <div class="presenter-head" id="presenterHead">
       <span class="presenter-title"><span class="live-dot"></span> <span data-i18n="presenter.title">أنت تشارك الآن</span></span>
       <span class="presenter-head-btns">
-        <button class="mini-btn" id="presenterCollapseBtn" type="button" aria-label="تصغير أو تكبير اللوحة">—</button>
+        <button class="mini-btn" id="presenterSizeBtn" type="button" data-i18n-title="presenter.size" title="تكبير أو تصغير النافذة" aria-label="تكبير أو تصغير النافذة">⤢</button><button class="mini-btn" id="presenterCollapseBtn" type="button" data-i18n-title="presenter.minimize" title="تصغير النافذة" aria-label="تصغير النافذة">—</button>
       </span>
     </div>
     <div class="presenter-body" id="presenterBody">
@@ -593,7 +593,7 @@
         <button class="mini-btn" id="presenterPipBtn" type="button" data-i18n="presenter.float">نافذة عائمة</button>
         <button class="mini-btn" id="presenterPopoutBtn" type="button" data-i18n="presenter.companion">نافذة مرافقة</button>
       </div>
-      <p class="presenter-status" id="presenterStatus" aria-live="polite"></p>
+      <p class="presenter-status" id="presenterStatus" aria-live="polite"></p><span class="presenter-resize" id="presenterResize" aria-hidden="true"></span>
     </div>
   </div>
 

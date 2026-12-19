@@ -1317,3 +1317,71 @@ body.popout #roomLayout > #roomAside{ display:none !important; }
 .perm-actions{ margin-top:12px; }
 .perm-stop-btn{ width:100%; min-height:52px; justify-content:center; background:linear-gradient(180deg,#C93A3A,#9E2424) !important; color:#FFFFFF !important; border-color:#E57373 !important; font-size:1rem; font-weight:800; }
 .perm-stop-btn.hidden{ display:none !important; }
+
+
+/* ===== FS-OFFICE-2026-12-19: professional office meeting room =====
+   Company identity sits in the top bar. The pre-share state is part of
+   the stage itself (no inner whiteboard/card), cameras live below the
+   stage, and every tile/window can be resized by its owner. */
+.topbar .room-company{ font-weight:800; letter-spacing:.01em; white-space:nowrap; color:var(--ink); }
+.topbar .room-name{ color:var(--ink-soft); white-space:nowrap; }
+.meeting-main-head{ align-items:center; padding-bottom:8px; }
+.meeting-main-head p{ max-width:72ch; }
+body[data-screen="meeting"] .stage{ border-radius:18px; }
+.stage-empty{ padding:24px; }
+.empty-card{
+  width:min(760px,100%); padding:12px 18px; gap:9px;
+  border:0; border-radius:0; background:transparent;
+  box-shadow:none; backdrop-filter:none; overflow:visible;
+}
+[data-theme="light"] .empty-card{ background:transparent; box-shadow:none; }
+.empty-card .empty-logo{ width:52px; height:52px; }
+.empty-card h1{ font-size:1.65rem; }
+.empty-card p{ max-width:58ch; }
+.empty-card .code-row,.empty-card .actions{ margin-top:2px; }
+.filmstrip{ align-items:flex-end; padding-top:4px; }
+.filmstrip .tile{ position:relative; transition:box-shadow .18s ease,border-color .18s ease; }
+.filmstrip .tile.speaking,.tile.remote.speaking{
+  outline:3px solid #34D399; outline-offset:-3px;
+  box-shadow:0 0 0 4px rgba(52,211,153,.22),0 12px 28px rgba(0,0,0,.35);
+  z-index:3;
+}
+.tile-size-btn{
+  position:absolute; top:6px; inset-inline-start:6px; z-index:6;
+  width:34px; height:34px; min-width:34px; min-height:34px;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid rgba(255,255,255,.28); border-radius:10px;
+  background:rgba(5,10,20,.68); color:#fff; font-size:17px; line-height:1;
+  cursor:pointer; opacity:.92;
+}
+.tile-size-btn:hover,.tile-size-btn:focus-visible{ opacity:1; background:rgba(5,10,20,.88); outline:2px solid var(--gold); }
+.tile-resize{
+  position:absolute; bottom:0; inset-inline-end:0; z-index:6;
+  width:28px; height:28px; cursor:nwse-resize; touch-action:none;
+}
+.tile-resize::after{
+  content:""; position:absolute; bottom:5px; inset-inline-end:5px;
+  width:11px; height:11px; border-bottom:3px solid rgba(255,255,255,.85);
+  border-inline-end:3px solid rgba(255,255,255,.85); border-radius:2px;
+}
+.presenter-panel{ resize:none; }
+.presenter-resize{
+  position:absolute; bottom:0; inset-inline-end:0; z-index:9;
+  width:34px; height:34px; cursor:nwse-resize; touch-action:none;
+}
+.presenter-resize::after{
+  content:""; position:absolute; bottom:6px; inset-inline-end:6px;
+  width:12px; height:12px; border-bottom:3px solid var(--gold);
+  border-inline-end:3px solid var(--gold); border-radius:2px;
+}
+.presenter-panel.collapsed .presenter-resize{ display:none; }
+.stage-card.share-live .stage{ flex:1 1 auto; }
+@media (max-width:640px){
+  .topbar .room-company{ font-size:.86rem; }
+  .topbar .room-name{ display:none; }
+  .empty-card{ padding:6px 2px; }
+  .empty-card .empty-logo{ width:44px; height:44px; }
+  .empty-card h1{ font-size:1.25rem; }
+  .tile-size-btn{ width:38px; height:38px; min-width:38px; min-height:38px; }
+}
+@media (prefers-reduced-motion:reduce){ .filmstrip .tile{ transition:none; } }

@@ -2591,10 +2591,41 @@
     var zt = $("zoomToolbar");
     if (zt) zt.classList.toggle("show", !!remoteShareStream);
     var xb = $("expandStageBtn");
-    if (xb) xb.classList.toggle("show", !!remoteShareStream);
+    if (xb) xb.classList.toggle("show", !!(remoteShareStream || shareStream));
     updatePresenterPanel();
     layoutPointers();
   }
+
+  /* FS-OFFICE-2026-12-19: every camera/share tile can be enlarged with
+     its button or resized by dragging its corner. Size is a personal
+     view preference only; it never changes anyone else's layout. */
+  function tileSizeKey(el){ return "tfs-tile-size-" + (el.id || el.dataset.sid || "tile"); }
+  function applyTileSize(el,w,h){
+    w=Math.max(88,Math.min(380,Math.round(w))); h=Math.max(60,Math.min(280,Math.round(h)));
+    el.style.width=w+"px"; el.style.height=h+"px"; el.style.minHeight=h+"px";
+    try{ localStorage.setItem(tileSizeKey(el), JSON.stringify({w:w,h:h})); }catch(e){}
+  }
+  function initTileResize(el){
+    if(!el || el.dataset.resizeReady) return; el.dataset.resizeReady="1";
+    try{ var saved=JSON.parse(localStorage.getItem(tileSizeKey(el))||"null"); if(saved&&saved.w) applyTileSize(el,saved.w,saved.h); }catch(e){}
+    var btn=el.querySelector(".tile-size-btn"), handle=el.querySelector(".tile-resize");
+    if(btn) btn.addEventListener("click",function(ev){
+      ev.preventDefault(); ev.stopPropagation();
+      var r=el.getBoundingClientRect(), large=el.classList.toggle("tile-large");
+      if(large){ el.dataset.prevW=Math.round(r.width); el.dataset.prevH=Math.round(r.height); applyTileSize(el,Math.min(360,r.width*1.7),Math.min(250,r.height*1.7)); }
+      else applyTileSize(el,Number(el.dataset.prevW)||168,Number(el.dataset.prevH)||104);
+    });
+    if(handle) handle.addEventListener("pointerdown",function(ev){
+      ev.preventDefault(); ev.stopPropagation();
+      var sx=ev.clientX, sy=ev.clientY, r=el.getBoundingClientRect(), sw=r.width, sh=r.height;
+      var rtl=document.documentElement.dir==="rtl";
+      function move(e){ applyTileSize(el,sw+(rtl?sx-e.clientX:e.clientX-sx),sh+(e.clientY-sy)); }
+      function up(){ document.removeEventListener("pointermove",move); document.removeEventListener("pointerup",up); }
+      document.addEventListener("pointermove",move); document.addEventListener("pointerup",up);
+    });
+  }
+  document.querySelectorAll(".filmstrip .tile").forEach(initTileResize);
+
   /* ---------- presenter mini-view (FS-ZOOM-2026-12-02) ----------
      Sharer-only floating panel: live preview of what I share (second
      <video> fed by the SAME shareStream — no extra capture), my camera
@@ -3765,10 +3796,13 @@
     var micIc = document.createElement('span'); micIc.className = 'mic-ic'; micIc.innerHTML = MIC_SVG_OFF;
     var nmTx = document.createElement('span'); nmTx.textContent = who || 'مشارك';
     nm.appendChild(micIc); nm.appendChild(nmTx);
-    el.appendChild(v); el.appendChild(av); el.appendChild(a); el.appendChild(nm);
+    var sizeBtn=document.createElement('button'); sizeBtn.className='tile-size-btn'; sizeBtn.type='button'; sizeBtn.textContent='⤢'; sizeBtn.title=fsmT("mtg.tileSize","تكبير أو تصغير النافذة"); sizeBtn.setAttribute('aria-label',sizeBtn.title);
+    var resize=document.createElement('span'); resize.className='tile-resize'; resize.setAttribute('aria-hidden','true');
+    el.appendChild(v); el.appendChild(av); el.appendChild(a); el.appendChild(sizeBtn); el.appendChild(resize); el.appendChild(nm);
     if (box) box.appendChild(el);
     t = { name: who || 'مشارك', camStream: null, micStream: null, el: el, videoEl: v, audioEl: a, nameEl: nmTx, micEl: micIc, avatarEl: av };
     remotePeers[sid] = t;
+    initTileResize(el);
     updateMediaState();
     return t;
   }
@@ -4733,6 +4767,24 @@
     $("presenterCollapseBtn").textContent = panel.classList.contains("collapsed") ? "+" : "—";
     layoutPointers();
   });
+
+  var _psb=$("presenterSizeBtn");
+  if(_psb) _psb.addEventListener("click",function(){
+    var panel=$("presenterPanel"), large=panel.classList.toggle("presenter-large");
+    panel.style.width=large?"min(500px,calc(100vw - 24px))":"";
+    try{ localStorage.setItem("tfs-presenter-large",large?"1":"0"); }catch(e){}
+    layoutPointers();
+  });
+  try{ if(localStorage.getItem("tfs-presenter-large")==="1"){ var _pp0=$("presenterPanel"); _pp0.classList.add("presenter-large"); _pp0.style.width="min(500px,calc(100vw - 24px))"; } }catch(e){}
+  var _pr=$("presenterResize");
+  if(_pr) _pr.addEventListener("pointerdown",function(ev){
+    ev.preventDefault(); ev.stopPropagation();
+    var panel=$("presenterPanel"), sx=ev.clientX, sw=panel.getBoundingClientRect().width;
+    var rtl=document.documentElement.dir==="rtl";
+    function move(e){ var w=Math.max(260,Math.min(560,sw+(rtl?sx-e.clientX:e.clientX-sx))); panel.style.width="min("+Math.round(w)+"px,calc(100vw - 24px))"; }
+    function up(){ document.removeEventListener("pointermove",move); document.removeEventListener("pointerup",up); layoutPointers(); }
+    document.addEventListener("pointermove",move); document.addEventListener("pointerup",up);
+  });
   $("presenterPipBtn").addEventListener("click", function(){
     var v = $("presenterShareVideo");
     var st = $("presenterStatus");
@@ -4894,6 +4946,7 @@
         var level = Math.min(1, Math.sqrt(sum / data.length) * 4);
         var fill = $("micLevelFill");
         if (fill) fill.style.width = Math.round(level * 100) + "%";
+        var _mc=$("tileMyCam"); if(_mc) _mc.classList.toggle("speaking", level>0.08 && !(micMuted||hostMuted));
         var mutedNow = micMuted || hostMuted;
         var warn = $("micWarn");
         if (warn) warn.classList.toggle("hidden", !(mutedNow && level > 0.22));
@@ -4908,6 +4961,7 @@
     if (localLevelInt){ clearInterval(localLevelInt); localLevelInt = null; }
     localAnalyser = null;
     var fill = $("micLevelFill"); if (fill) fill.style.width = "0%";
+    var _mc2=$("tileMyCam"); if(_mc2) _mc2.classList.remove("speaking");
     var warn = $("micWarn"); if (warn) warn.classList.add("hidden");
   }
   /* Speaking indicator for colleagues: one AnalyserNode per remote mic. */
