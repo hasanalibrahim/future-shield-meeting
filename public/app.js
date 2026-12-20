@@ -2860,6 +2860,8 @@
     if (bc){ try { bc.postMessage(msg); } catch(e){} }
     wsRoomSend(msg);
   }
+  /* FS-OFFICE-MAP: lobby seat choice travels on the same room channel. */
+  window.FSMOfficeMove = function(seat, zone){ roomSend({ type: "office-move", seat: seat, zone: zone }); };
   /* The room channel is a shared broadcast bus keyed by the code itself —
      every member receives every message directly, so there is no host to
      relay through and no relay step. Kept as a no-op for older call sites. */
@@ -2988,6 +2990,10 @@
       }
       return;
     }
+    if (d.type === "office-move"){
+      try { window.dispatchEvent(new CustomEvent("fsm-office-move", { detail: { name: d.name || "", seat: d.seat, zone: d.zone } })); } catch(e){}
+      return;
+    }
     if (d.type === "stream-stop"){
       clearRemoteKind(d.kind, d.from);
       if (peers[d.from]){ peers[d.from].sharing = d.kind === "share" ? false : peers[d.from].sharing; peers[d.from].cam = d.kind === "cam" ? false : peers[d.from].cam; renderPeers(); }
@@ -3083,6 +3089,10 @@
         syncControlUI();
         say(fsmT("mtg.s_ctrlStoppedByPeer", "أوقف زميلك التحكم — عاد مؤشرك مؤشرًا عاديًا."));
       }
+      return;
+    }
+    if (d.type === "office-move"){
+      handleRoomData({ type: "office-move", from: d.cid || d.from, seat: d.seat, zone: d.zone, code: roomCode, name: d.fromName || d.name || "مشارك" });
       return;
     }
     if (d.type === "mic-state"){
@@ -3310,6 +3320,8 @@
       out = { type: "hand", cid: clientId, raised: !!msg.raised, at: msg.at || Date.now() };
     } else if (msg.type === "reaction"){
       out = { type: "reaction", cid: clientId, emoji: msg.emoji };
+    } else if (msg.type === "office-move"){
+      out = { type: "office-move", cid: clientId, seat: msg.seat, zone: msg.zone };
     } else if (msg.type === "file-shared"){
       /* FS-BATCH2: file events MUST travel over the server too — the
          BroadcastChannel above only reaches tabs in the SAME browser, so

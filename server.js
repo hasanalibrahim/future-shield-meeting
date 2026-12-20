@@ -747,7 +747,7 @@ wss.on('connection', (ws, req) => {
     // track-info / renegotiate / cam-state / screen-state / mic-state /
     // hand / reaction.
     const relayKind = msg.type || msg.kind;
-    if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'hand', 'reaction', 'track-info', 'renegotiate-request', 'file-shared', 'file-deleted'].includes(relayKind)) {
+    if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'hand', 'reaction', 'track-info', 'renegotiate-request', 'file-shared', 'file-deleted', 'office-move'].includes(relayKind)) {
       // Remember mic/hand state so presence lists stay truthful.
       if (relayKind === 'mic-state') { me.mic = !!msg.mic && !msg.muted; me.muted = !!msg.muted; }
       if (relayKind === 'hand') { me.hand = !!msg.raised; me.handAt = msg.raised ? Date.now() : 0; }
