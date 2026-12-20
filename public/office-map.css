@@ -253,3 +253,91 @@ body.mirror-self #camVideo,
 body.mirror-self #presenterCamVideo,
 body.mirror-self #realSeats .office-seat.omap-me .omap-video{ transform:scaleX(-1); }
 #remoteTiles .tile video, #realSeats .office-seat:not(.omap-me) .omap-video{ transform:none; }
+
+/* ===== FS-ORGANIZE-2026-12-19: one calm layout, desktop + mobile =====
+   Root causes fixed here (CSS side):
+   - Mobile toolbar: 9 core buttons x 52px = 468px on a 390px phone with
+     nowrap + centred overflow = buttons clipped on both sides.
+   - Centre text: meeting head + zoom bar sat in the middle of the stage.
+   - Bar handles sat centre-stage and the bottom handle (bottom:98px)
+     overlapped the toolbar itself (toolbar top is ~132px from bottom).
+   - More/Details/side sheets opened centre/bottom over the presenter
+     window and the pointer area with a dark backdrop.
+   - Fixed stage height calcs left gaps/overflow when one bar hid. */
+/* Stage flexes; hiding a bar (display:none) grows the stage exactly. */
+body[data-screen="meeting"] .stage{ height:auto; flex:1 1 auto; min-height:280px; }
+body[data-screen="meeting"] .meeting-main-head{ display:none; }
+body.hide-top[data-screen="meeting"] .topbar{ display:none; }
+body.hide-bottom[data-screen="meeting"] .toolbar,
+body.hide-bottom[data-screen="meeting"] .meeting-foot{ display:none; }
+/* Handles: small tabs at the inline-end corner of their own bar, never
+   centre-stage, never over the presenter window (inline-start). */
+.bar-handle{ left:auto; inset-inline-end:14px; transform:none; min-width:0;
+  min-height:38px; padding:5px 14px; font-size:.8rem; }
+.bar-handle-top{ top:58px; }
+body.hide-top .bar-handle-top{ top:0; }
+.bar-handle-bottom{ bottom:134px; }
+body.hide-bottom .bar-handle-bottom{ bottom:0; }
+/* Expand + tag move clear of the top handle; zoom anchors to the corner. */
+.expand-btn{ top:48px; }
+.stage-tag{ inset-inline-end:auto; inset-inline-start:12px; }
+.zoom-toolbar{ left:auto; inset-inline-end:12px; transform:none; bottom:12px;
+  opacity:.92; max-width:calc(100% - 24px); flex-wrap:wrap; justify-content:flex-end; }
+.zoom-toolbar:hover,.zoom-toolbar:focus-within{ opacity:1; }
+/* Toolbar: one row, full labels, no wrap on desktop/tablet. */
+.toolbar{ flex-wrap:nowrap; }
+.toolbar .tbtn > span:last-child{ white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; max-width:100%; }
+@media (min-width:861px){
+  .toolbar .tbtn{ width:64px; min-width:64px; min-height:64px; }
+}
+@media (min-width:561px) and (max-width:860px){
+  .toolbar .tbtn{ width:52px; min-width:52px; min-height:58px; }
+  .toolbar .tbtn .ic{ width:40px; height:40px; }
+  .toolbar .tbtn > span:last-child{ font-size:.64rem; }
+  .bar-handle-bottom{ bottom:124px; }
+  body.hide-bottom .bar-handle-bottom{ bottom:0; }
+}
+/* Phone: two calm rows (5 + 4), every target >=44px, short labels,
+   nothing clipped, nothing overlapping. */
+@media (max-width:560px){
+  body[data-screen="meeting"] .stage{ min-height:240px; }
+  .toolbar{ display:grid; grid-template-columns:repeat(5,1fr);
+    width:100%; max-width:100%; gap:2px; padding:6px 8px; border-radius:22px; }
+  .toolbar .tbtn{ width:auto; min-width:44px; min-height:56px; padding:2px 1px; }
+  .toolbar .tbtn .ic{ width:40px; height:40px; }
+  .toolbar .tbtn > span:last-child{ display:block !important; font-size:.62rem;
+    max-width:68px; }
+  .bar-handle{ min-height:44px; inset-inline-end:10px; }
+  .bar-handle-top{ top:58px; }
+  body.hide-top .bar-handle-top{ top:0; }
+  .bar-handle-bottom{ bottom:182px; }
+  body.hide-bottom .bar-handle-bottom{ bottom:0; }
+  .zoom-btn{ min-width:40px; min-height:40px; padding:4px 8px; }
+  .zoom-label{ min-width:44px; }
+  .topbar .room-company{ max-width:34vw; overflow:hidden; text-overflow:ellipsis; }
+}
+/* Menus anchored to their button (JS sets fixed left/top), presenter and
+   pointer stay visible: backdrops no longer darken the whole stage. */
+.more-sheet{ width:min(420px,calc(100vw - 24px)); bottom:auto; left:auto; right:auto; margin:0;
+  max-height:min(72dvh,560px); border-radius:20px; z-index:70; }
+.more-backdrop,.side-backdrop{ background:rgba(0,0,0,.22); }
+.more-grid{ grid-template-columns:1fr 1fr; }
+.more-action{ min-height:52px; }
+.room-info-pop{ position:fixed; inset-inline-start:auto; z-index:80; width:min(330px,calc(100vw - 24px));
+  flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:8px; }
+.room-info-pop .room-code-chip{ align-self:flex-start; }
+.room-info-pop .user-chip,.room-info-pop .badge{ align-self:flex-start; }
+.presenter-panel{ z-index:66; }
+.presenter-ptr-who{ display:none; align-items:center; gap:6px; font-size:.8rem;
+  font-weight:800; color:#111827; background:#f5c04e; border-radius:999px;
+  padding:3px 11px; white-space:nowrap; }
+.presenter-ptr-who.show{ display:inline-flex; }
+.presenter-head{ flex-wrap:wrap; }
+/* Side panel: desktop column / tablet end drawer already; phone sheet
+   leaves the top of the stage + lifted presenter window visible. */
+@media (max-width:640px){
+  #roomAside{ max-height:62dvh; }
+  body:has(#roomLayout.side-open) .presenter-panel{
+    bottom:calc(62dvh + 12px); max-height:32dvh; }
+}

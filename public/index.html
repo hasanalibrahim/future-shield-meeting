@@ -12,9 +12,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=20261219-office10">
-  <link rel="stylesheet" href="office-photo.css?v=20261219-office10">
-  <link rel="stylesheet" href="office-map.css?v=20261219-office10">
+  <link rel="stylesheet" href="style.css?v=20261219-office11">
+  <link rel="stylesheet" href="office-photo.css?v=20261219-office11">
+  <link rel="stylesheet" href="office-map.css?v=20261219-office11">
 </head>
 <body data-screen="landing">
 <div class="wrap">
@@ -429,11 +429,11 @@
             <span data-i18n="tb.react">تفاعلات</span>
           </button>
           <span class="sep" aria-hidden="true"></span>
-          <button class="tbtn core" id="peopleBtn" type="button">
+          <button class="tbtn core" id="peopleBtn" type="button" aria-haspopup="true" aria-expanded="false">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.7-3 2.9-4.7 5.5-4.7s4.8 1.7 5.5 4.7"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.8 15.2c2.2.3 4 1.8 4.7 4.1"/></svg></span>
             <span data-i18n="tb.people">المشاركون</span>
           </button>
-          <button class="tbtn core" id="chatBtn" type="button">
+          <button class="tbtn core" id="chatBtn" type="button" aria-haspopup="true" aria-expanded="false">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-8 8c-1.5 0-2.9-.4-4.1-1.1L3.5 20l1.1-4.4A8 8 0 1 1 20 12z"/><path d="M8.5 11.6h.01M12 11.6h.01M15.5 11.6h.01"/></svg><span class="tbtn-dot hidden" id="chatBtnDot">•</span></span>
             <span data-i18n="tb.chat">المحادثة</span>
           </button>
@@ -459,7 +459,7 @@
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg></span>
             <span data-i18n="tb.leave">مغادرة</span>
           </button>
-          <button class="tbtn more" id="moreBtn" type="button" aria-label="المزيد من الأدوات">
+          <button class="tbtn more" id="moreBtn" type="button" aria-label="المزيد من الأدوات" aria-haspopup="true" aria-expanded="false">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></span>
             <span data-i18n="tb.more">المزيد</span>
           </button>
@@ -563,7 +563,7 @@
 
   <div class="presenter-panel hidden" id="presenterPanel" aria-label="لوحة المشارِك">
     <div class="presenter-head" id="presenterHead">
-      <span class="presenter-title"><span class="live-dot"></span> <span data-i18n="presenter.title">أنت تشارك الآن</span></span>
+      <span class="presenter-title"><span class="live-dot"></span> <span data-i18n="presenter.title">أنت تشارك الآن</span></span><span class="presenter-ptr-who" id="presenterPtrWho" aria-live="polite"></span>
       <span class="presenter-head-btns">
         <button class="mini-btn" id="presenterSizeBtn" type="button" data-i18n-title="presenter.size" title="تكبير أو تصغير النافذة" aria-label="تكبير أو تصغير النافذة">⤢</button><button class="mini-btn" id="presenterCollapseBtn" type="button" data-i18n-title="presenter.minimize" title="تصغير النافذة" aria-label="تصغير النافذة">—</button>
       </span>
@@ -613,21 +613,33 @@
   </script>
   <script>/* FS-OFFICE-REALISTIC clock */(function(){function t(){var d=new Date(),s=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");document.querySelectorAll("[data-office-clock]").forEach(function(e){e.textContent=s;});}t();setInterval(t,20000);})();</script>
   <script>/* FS-BARS-LOWER-RAISE: click/drag handles + edge, manual pin wins over auto-hide (Hasan Dec 19 22:15) */(function(){
-var timer=null,pinned={top:false,bottom:false},lastManualHide={top:0,bottom:0};
+var timers={top:null,bottom:null},pinned={top:false,bottom:false},lastManualHide={top:0,bottom:0};
 function hidden(which){return document.body.classList.contains("hide-"+which);}
 function labels(){var en=document.documentElement.lang==="en";var t=document.getElementById("barToggleTop"),b=document.getElementById("barToggleBottom");
  if(t){t.querySelector(".bar-handle-label").textContent=en?"Top bar":"الشريط العلوي";t.querySelector(".bar-chev").textContent=hidden("top")?"⌄":"⌃";t.setAttribute("aria-expanded",String(!hidden("top")));}
  if(b){b.querySelector(".bar-handle-label").textContent=en?"Tools":"الأدوات";b.querySelector(".bar-chev").textContent=hidden("bottom")?"⌃":"⌄";b.setAttribute("aria-expanded",String(!hidden("bottom")));}}
-function busy(){return document.querySelector(".room-info-pop:not(.hidden),.more-sheet.open")||document.activeElement&&document.activeElement.closest&&document.activeElement.closest(".topbar,.toolbar");}
-function setBar(which,hide,manual){document.body.classList.toggle("hide-"+which,hide);if(manual){pinned[which]=true;if(hide)lastManualHide[which]=Date.now();}labels();}
-function toggle(which){setBar(which,!hidden(which),true);arm();}
-function autoHide(){if(document.body.dataset.screen!=="meeting"||busy())return;["top","bottom"].forEach(function(w){if(!pinned[w])setBar(w,true,false);});}
-function arm(){clearTimeout(timer);timer=setTimeout(autoHide,9000);}
-function activity(){arm();} /* movement only delays auto-hide; never reopens a bar */
+function busy(which){var ae=document.activeElement;
+ if(which==="top")return document.querySelector(".room-info-pop:not(.hidden)")||ae&&ae.closest&&ae.closest(".topbar");
+ return document.querySelector(".more-sheet.open,#roomLayout.side-open")||ae&&ae.closest&&ae.closest(".toolbar,#roomAside");}
+function setBar(which,hide,manual){document.body.classList.toggle("hide-"+which,hide);
+ if(manual){pinned[which]=true;if(hide){lastManualHide[which]=Date.now();
+  /* closing a bar closes its own menu only, never the other bar */
+  if(which==="top"){var pop=document.getElementById("roomInfoPop");if(pop)pop.classList.add("hidden");}
+  if(which==="bottom"){var ms=document.getElementById("moreSheet"),bd=document.getElementById("moreBackdrop");if(ms)ms.classList.remove("open");if(bd)bd.classList.remove("open");}}}
+ labels();}
+function pinOther(which){var o=which==="top"?"bottom":"top";if(!hidden(o))pinned[o]=true;}
+function toggle(which){pinOther(which);setBar(which,!hidden(which),true);arm(which);}
+/* FS-ORGANIZE: each bar has its OWN idle timer. Before, one shared timer
+   auto-hid BOTH bars, so raising/touching one bar made the other vanish
+   9s later. Now activity near a bar delays only that bar. */
+function autoHide(which){if(document.body.dataset.screen!=="meeting"||busy(which)||pinned[which]){arm(which);return;}setBar(which,true,false);}
+function arm(which){if(which){clearTimeout(timers[which]);timers[which]=setTimeout(function(){autoHide(which);},9000);return;}arm("top");arm("bottom");}
+function activity(e){var y=e&&e.clientY;if(typeof y!=="number"){arm();return;}
+ if(y<140)arm("top");else if(y>window.innerHeight-220)arm("bottom");else arm();}
 document.addEventListener("mousemove",activity,{passive:true});
-document.addEventListener("keydown",activity);
+document.addEventListener("keydown",function(){arm();});
 function edgeShow(which){if(!hidden(which))return;if(Date.now()-lastManualHide[which]<1600)return; /* don't fight a manual lower */
- pinned[which]=false;setBar(which,false,false);arm();}
+ pinOther(which);pinned[which]=false;setBar(which,false,false);arm(which);}
 function wire(btnId,which,edgeId){var btn=document.getElementById(btnId),edge=document.getElementById(edgeId);if(!btn)return;
  var dragY=null,dragged=false;
  btn.addEventListener("pointerdown",function(e){dragY=e.clientY;dragged=false;try{btn.setPointerCapture(e.pointerId);}catch(_){}});
@@ -643,10 +655,10 @@ wire("barToggleBottom","bottom","barEdgeBottom");
 new MutationObserver(function(){labels();arm();}).observe(document.body,{attributes:true,attributeFilter:["data-screen"]});
 labels();arm();
 })();</script>
-  <script src="brand.js?v=20261219-office10"></script>
-  <script src="i18n.js?v=20261219-office10"></script>
-  <script src="app.js?v=20261219-office10"></script>
-  <script src="office-map.js?v=20261219-office10"></script>
-  <script src="workspace.js?v=20261219-office10"></script>
+  <script src="brand.js?v=20261219-office11"></script>
+  <script src="i18n.js?v=20261219-office11"></script>
+  <script src="app.js?v=20261219-office11"></script>
+  <script src="office-map.js?v=20261219-office11"></script>
+  <script src="workspace.js?v=20261219-office11"></script>
 </body>
 </html>

@@ -3296,7 +3296,7 @@
     } else if (msg.type === "chat"){
       out = { type: "chat", cid: clientId, text: msg.text, mid: msg.mid };
     } else if (msg.type === "pointer"){
-      out = { type: "pointer", cid: clientId, x: msg.x, y: msg.y, controlling: !!msg.controlling };
+      out = { type: "pointer", cid: clientId, x: msg.x, y: msg.y, controlling: !!msg.controlling, off: !!msg.off };
     } else if (msg.type === "ping"){
       out = { type: "pointer-click", cid: clientId, x: msg.x, y: msg.y };
     } else if (msg.type === "draw"){
@@ -3414,6 +3414,11 @@
     if (d.type === "peer-left"){
       var hadPeer = !!(peers[d.id] || Object.keys(peers).some(function(k){ return peers[k].sid === d.id; }));
       var leftName = (peers[d.id] && peers[d.id].name) || d.name || "مشارك";
+      Object.keys(remotePointers).forEach(function(k){
+        if (k === d.id || (peers[k] && peers[k].sid === d.id) ||
+            Object.keys(peers).some(function(pk){ return (pk === d.id || peers[pk].sid === d.id) && peers[pk].cid === k; }))
+          hideRemotePointer(k);
+      });
       closePeerSigs(d.id);
       clearRemoteKind("share", d.id);
       clearRemoteKind("cam", d.id);
@@ -3544,7 +3549,7 @@
       return;
     }
     if (d.type === "pointer"){
-      handleRoomData({ type: "pointer", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", x: d.x, y: d.y, controlling: !!d.controlling, code: roomCode });
+      handleRoomData({ type: "pointer", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", x: d.x, y: d.y, controlling: !!d.controlling, off: !!d.off, code: roomCode });
       return;
     }
     if (d.type === "pointer-click"){
@@ -4045,9 +4050,11 @@
   function openSideTab(name){
     var layout = $("roomLayout"); if (layout) layout.classList.add("side-open");
     setSideTab(name);
+    ["peopleBtn","chatBtn"].forEach(function(id){ var b=$(id); if(b) b.setAttribute("aria-expanded", id === name + "Btn" ? "true" : "false"); });
   }
   function closeSide(){
     var layout = $("roomLayout"); if (layout) layout.classList.remove("side-open");
+    ["peopleBtn","chatBtn"].forEach(function(id){ var b=$(id); if(b) b.setAttribute("aria-expanded", "false"); });
   }
   function markChatUnread(){
     unreadChat++;
@@ -4467,9 +4474,39 @@
     }
     window.scrollTo(0, 0);
   }
+  /* FS-ORGANIZE: menus anchor to their own button (fixed, clamped to the
+     viewport) and shift/shrink so they never cover the presenter window
+     or its pointer area. Before: More opened as a centred bottom sheet
+     and Details at a fixed corner, both over the stage/presenter. */
+  function anchorMenu(el, btn, place){
+    if (!el || !btn) return;
+    var br = btn.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+    el.style.maxHeight = "";
+    var w = el.offsetWidth, h = el.offsetHeight;
+    var rtl = document.documentElement.dir === "rtl";
+    var left = rtl ? br.right - w : br.left;
+    if (place === "above") left = br.right - w;
+    left = Math.max(8, Math.min(left, vw - w - 8));
+    var top = place === "above" ? br.top - h - 10 : br.bottom + 8;
+    top = Math.max(8, Math.min(top, vh - h - 8));
+    var pp = $("presenterPanel");
+    if (pp && !pp.classList.contains("hidden")){
+      var pr = pp.getBoundingClientRect();
+      var overlap = left < pr.right && left + w > pr.left && top < pr.bottom && top + h > pr.top;
+      if (overlap){
+        if (pr.left - w - 10 >= 8) left = pr.left - w - 10;
+        else if (pr.right + 10 + w <= vw - 8) left = pr.right + 10;
+        else if (pr.top - 16 >= 190){
+          el.style.maxHeight = (pr.top - 16) + "px";
+          h = el.offsetHeight; top = Math.max(8, pr.top - h - 10);
+        } else top = Math.min(vh - h - 8, pr.bottom + 10);
+      }
+    }
+    el.style.left = left + "px"; el.style.top = top + "px";
+  }
   (function initRoomInfo(){
     var btn=$("roomInfoBtn"), pop=$("roomInfoPop"); if(!btn||!pop) return;
-    btn.addEventListener("click",function(ev){ ev.stopPropagation(); var open=pop.classList.toggle("hidden")===false; btn.setAttribute("aria-expanded",open?"true":"false"); });
+    btn.addEventListener("click",function(ev){ ev.stopPropagation(); var open=pop.classList.toggle("hidden")===false; btn.setAttribute("aria-expanded",open?"true":"false"); if(open) anchorMenu(pop, btn, "below"); });
     document.addEventListener("click",function(ev){ if(!pop.classList.contains("hidden") && !pop.contains(ev.target)){ pop.classList.add("hidden"); btn.setAttribute("aria-expanded","false"); } });
     document.addEventListener("keydown",function(ev){ if(ev.key==="Escape"){ pop.classList.add("hidden"); btn.setAttribute("aria-expanded","false"); } });
   })();
@@ -4526,9 +4563,24 @@
     return { box: stageInner, video: null };
   }
   var remotePointers = {};
+  function presenterPtrChip(name, key){
+    var chip = $("presenterPtrWho"); if (!chip) return;
+    if (name && shareStream){
+      chip._key = key || "";
+      chip.textContent = "\u{1F449} " + name + " — " + fsmT("mtg.pointing", "يأشّر");
+      chip.classList.add("show");
+    } else { chip._key = ""; chip.textContent = ""; chip.classList.remove("show"); }
+  }
+  function hideRemotePointer(key){
+    var el = remotePointers[key];
+    if (el){ clearTimeout(el._hideT); el.classList.remove("show"); }
+    var chip = $("presenterPtrWho");
+    if (chip && chip._key === key) presenterPtrChip(null);
+  }
   function showRemotePointer(d){
-    var h = pointerHost(); if (!h.box) return;
     var key = String(d.from || d.name || "peer");
+    if (d.off){ hideRemotePointer(key); return; }
+    var h = pointerHost(); if (!h.box) return;
     var el = remotePointers[key];
     if (!el){
       el = document.createElement("div"); el.className = "ptr mate remote-ptr";
@@ -4542,19 +4594,36 @@
     el._nx = Math.max(0,Math.min(1,d.x||0)); el._ny = Math.max(0,Math.min(1,d.y||0));
     el.querySelector(".tag").textContent = (d.name || "زميلك") + " — " + fsmT(d.controlling ? "mtg.controlling" : "mtg.pointing", d.controlling ? "يتحكم" : "يأشّر");
     el.classList.add("show");
+    /* Sharer gets a clear named indication in the presenter head too,
+       even when the presenter window is collapsed (pointer then sits
+       on the share tile). */
+    presenterPtrChip(d.name || "زميلك", key);
     clearTimeout(el._hideT);
-    el._hideT = setTimeout(function(){ el.classList.remove("show"); }, 6000);
-    /* Legacy single element mirrors latest pointer for companion/tests. */
-    if (matePtr.parentNode !== h.box) h.box.appendChild(matePtr);
-    matePtr.style.left = el.style.left; matePtr.style.top = el.style.top;
-    $("matePtrTag").textContent = el.querySelector(".tag").textContent;
-    matePtr.classList.add("show");
+    el._hideT = setTimeout(function(){ hideRemotePointer(key); }, 6000);
+    /* FS-ORGANIZE: the legacy single #matePtr used to mirror the latest
+       pointer as a SECOND identical pointer that never hid and went
+       stale on resize/theatre (double pointer in two places). The
+       per-person .remote-ptr element is the one true pointer. */
+    matePtr.classList.remove("show");
+  }
+  function videoForBox(box){
+    if (!box) return null;
+    if (box.id === "presenterShareWrap") return $("presenterShareVideo");
+    if (box.id === "tileMyShare") return shareVideo;
+    return remoteShareStream ? $("remoteVideo") : null;
   }
   function layoutPointers(){
     var h = pointerHost(); if (!h.box) return;
-    [myPtr, matePtr, ghostPtr].forEach(function(p){
-      if (p && p.parentNode !== h.box) h.box.appendChild(p);
-    });
+    /* FS-ORGANIZE: do not move myPtr here. It lives on the surface I am
+       pointing at (stage / presenter / tile); yanking it into the host
+       box put my own pointer in the wrong place at stale coordinates.
+       Reposition it from its stored norm inside its own surface. */
+    matePtr.classList.remove("show");
+    if (myPtr.parentNode && typeof myPtr._nx === "number"){
+      var mr = videoRectIn(myPtr.parentNode, videoForBox(myPtr.parentNode));
+      myPtr.style.left = (mr.left + myPtr._nx * mr.width) + "px";
+      myPtr.style.top = (mr.top + myPtr._ny * mr.height) + "px";
+    }
     Object.keys(remotePointers).forEach(function(k){
       var p = remotePointers[k];
       if (p && p.parentNode !== h.box) h.box.appendChild(p);
@@ -4573,6 +4642,39 @@
     if (now - lastPtrSent <= 35) return;
     lastPtrSent = now;
     roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
+  }
+  function sendPointerOff(){
+    lastPtrSent = 0;
+    roomSend({ type: "pointer", off: true, x: -1, y: -1 });
+  }
+  /* FS-ORGANIZE: ONE pointing rule on every surface, both directions.
+     Before: the viewer stage required the pointer tool, but the sharer
+     tile/presenter sent a named pointer on any hover with the tool off,
+     and myPtr was not moved into the tile/stage parent, so the sharer's
+     own pointer was invisible or in the wrong box. */
+  function pointOnSurface(box, video, pos){
+    if (!pointerOn || !roomCode || !box) return false;
+    if (myPtr.parentNode !== box) box.appendChild(myPtr);
+    var nv = normToVideo(pos, box, video);
+    var r = videoRectIn(box, video);
+    myPtr._nx = nv.x; myPtr._ny = nv.y;
+    myPtr.style.left = (r.left + nv.x * r.width) + "px";
+    myPtr.style.top = (r.top + nv.y * r.height) + "px";
+    myPtr.classList.add("show");
+    sendPointerNorm(nv);
+    return true;
+  }
+  function pingOnSurface(box, video, pos){
+    if (!pointerOn || !roomCode || !box) return;
+    var nv = normToVideo(pos, box, video);
+    var r = videoRectIn(box, video);
+    spawnPingPx(box, r.left + nv.x * r.width, r.top + nv.y * r.height, "");
+    roomSend({ type: "ping", x: nv.x, y: nv.y });
+  }
+  function leaveSurface(){
+    if (myPtr.classList.contains("show")) sendPointerOff();
+    myPtr.classList.remove("show");
+    ghostPtr.classList.remove("show");
   }
   function videoRectIn(box, v){
     /* FS-PTR-ACCURACY: displayed-video rect in the box's UNSCALED px.
@@ -4785,7 +4887,7 @@
     if (xl) xl.textContent = on ? fsmT("mtg.shrink","تصغير الشاشة") : fsmT("mtg.expand","تكبير الشاشة");
     var xb2 = $("expandStageBtn");
     if (xb2) xb2.setAttribute("aria-label", on ? fsmT("mtg.shrink","تصغير الشاشة") : fsmT("mtg.expand","تكبير الشاشة"));
-    if (window.requestAnimationFrame) requestAnimationFrame(function(){ fitCanvas(); });
+    if (window.requestAnimationFrame) requestAnimationFrame(function(){ fitCanvas(); layoutPointers(); });
     if (on) say(fsmT("mtg.s_theatreOn", "وضع المسرح: المسرح يملأ النافذة كلها — اضغط «خروج من المسرح» أو انقر نقرة مزدوجة على الشاشة للرجوع."));
   }
   $("zoomTheatreBtn").addEventListener("click", function(){
@@ -4799,7 +4901,7 @@
     setTheatre(!stageCard.classList.contains("theatre"));
   });
   document.addEventListener("fullscreenchange", function(){
-    if (window.requestAnimationFrame) requestAnimationFrame(function(){ fitCanvas(); });
+    if (window.requestAnimationFrame) requestAnimationFrame(function(){ fitCanvas(); layoutPointers(); });
     if (!document.fullscreenElement) say(fsmT("mtg.s_fsExit", "خرجت من ملء الشاشة."));
   });
 
@@ -5110,7 +5212,7 @@
     $("ptrBtn").setAttribute("aria-pressed", on ? "true" : "false");
     stage.classList.toggle("hide-cursor", on);
     if (coordChip) coordChip.classList.toggle("show", on);
-    if (!on) myPtr.classList.remove("show");
+    if (!on){ myPtr.classList.remove("show"); if (roomCode) sendPointerOff(); }
     say(on ? fsmTf("mtg.s_ptrOn", "المؤشر المباشر مفعّل. مؤشرك يظهر باسم «" + esc(user.name || "أنت") + "» — حرّك فوق الشاشة واضغط أي مكان حتى تُظهر وميض تنبيه عند الطرف الآخر.", { name: esc(user.name || "أنت") })
            : fsmT("mtg.s_ptrOff", "المؤشر المباشر مغلق."));
   }
@@ -5118,13 +5220,10 @@
 
   stage.addEventListener("pointermove", function(e){
     var pos = stagePos(e);
-    var onStage = !!roomCode && pointerOn && !(shareStream && !remoteShareStream); /* named pointer only with pointer tool on; normal cursor otherwise */
-    if (onStage){
-      myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
-      myPtr.classList.add("show");
-      if (coordChip) coordChip.textContent = "x: " + pos.nx.toFixed(3) + " · y: " + pos.ny.toFixed(3);
-      var nv = normToVideo(pos, stageInner, remoteShareStream ? $("remoteVideo") : shareVideo);
-      sendPointerNorm(nv);
+    /* Sharer alone points on presenter/tile, not the big stage. */
+    if (!(shareStream && !remoteShareStream)){
+      if (pointOnSurface(stageInner, remoteShareStream ? $("remoteVideo") : null, pos) && coordChip)
+        coordChip.textContent = "x: " + myPtr._nx.toFixed(3) + " · y: " + myPtr._ny.toFixed(3);
     }
     if (drawing && drawOn){
       ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -5143,8 +5242,7 @@
     }
   });
   stage.addEventListener("pointerleave", function(){
-    myPtr.classList.remove("show");
-    ghostPtr.classList.remove("show");
+    leaveSurface();
     drawing = false;
   });
   stage.addEventListener("pointerdown", function(e){
@@ -5152,10 +5250,8 @@
     if (drawOn){
       drawing = true; lastX = pos.x; lastY = pos.y;
       ctx.fillStyle = "#e3c878"; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, 7); ctx.fill();
-    } else if (roomCode){
-      spawnPing(pos.nx, pos.ny, "");
-      var nv2 = normToVideo(pos, stageInner, remoteShareStream ? $("remoteVideo") : shareVideo);
-      roomSend({ type: "ping", x: nv2.x, y: nv2.y });
+    } else if (roomCode && pointerOn && !(shareStream && !remoteShareStream)){
+      pingOnSurface(stageInner, remoteShareStream ? $("remoteVideo") : null, pos);
       showTag("أشرت هنا — زميلك يشوف الوميض بنفس المكان");
     }
     if (controlGranted) spawnPing(pos.nx, pos.ny, "red");
@@ -5168,21 +5264,12 @@
   var myShareTile = $("tileMyShare");
   myShareTile.addEventListener("pointermove", function(e){
     if (!shareStream) return;
-    var pos = boxPos(e, myShareTile);
-    myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
-    myPtr.classList.add("show");
-    sendPointerNorm(normToVideo(pos, myShareTile, shareVideo));
+    pointOnSurface(myShareTile, shareVideo, boxPos(e, myShareTile));
   });
-  myShareTile.addEventListener("pointerleave", function(){
-    myPtr.classList.remove("show");
-    ghostPtr.classList.remove("show");
-  });
+  myShareTile.addEventListener("pointerleave", leaveSurface);
   myShareTile.addEventListener("pointerdown", function(e){
     if (!shareStream) return;
-    var pos = boxPos(e, myShareTile);
-    var nv = normToVideo(pos, myShareTile, shareVideo);
-    spawnPingPx(myShareTile, pos.x, pos.y, "");
-    roomSend({ type: "ping", x: nv.x, y: nv.y });
+    pingOnSurface(myShareTile, shareVideo, boxPos(e, myShareTile));
   });
 
   /* Sharer pointing on the presenter side window: this was missing, so a
@@ -5191,18 +5278,12 @@
   if (presenterWrap){
     presenterWrap.addEventListener("pointermove", function(e){
       if (!shareStream) return;
-      var pos = boxPos(e, presenterWrap);
-      if (myPtr.parentNode !== presenterWrap) presenterWrap.appendChild(myPtr);
-      myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
-      myPtr.classList.add("show");
-      sendPointerNorm(normToVideo(pos, presenterWrap, $("presenterShareVideo")));
+      pointOnSurface(presenterWrap, $("presenterShareVideo"), boxPos(e, presenterWrap));
     });
+    presenterWrap.addEventListener("pointerleave", leaveSurface);
     presenterWrap.addEventListener("pointerdown", function(e){
       if (!shareStream) return;
-      var pos = boxPos(e, presenterWrap);
-      var nv = normToVideo(pos, presenterWrap, $("presenterShareVideo"));
-      spawnPingPx(presenterWrap, pos.x, pos.y, "");
-      roomSend({ type: "ping", x: nv.x, y: nv.y });
+      pingOnSurface(presenterWrap, $("presenterShareVideo"), boxPos(e, presenterWrap));
     });
   }
 
@@ -5334,13 +5415,26 @@
     });
   }
   function openMoreSheet(){
+    buildMoreSheet(); /* fresh labels/active states every open */
     var s = $("moreSheet"); if (s) s.classList.add("open");
     var bd = $("moreBackdrop"); if (bd) bd.classList.add("open");
+    var mb = $("moreBtn"); if (mb) mb.setAttribute("aria-expanded", "true");
+    anchorMenu(s, mb, "above");
   }
   function closeMoreSheet(){
     var s = $("moreSheet"); if (s) s.classList.remove("open");
     var bd = $("moreBackdrop"); if (bd) bd.classList.remove("open");
+    var mb = $("moreBtn"); if (mb) mb.setAttribute("aria-expanded", "false");
   }
+  document.addEventListener("keydown", function(ev){
+    if (ev.key === "Escape"){ closeMoreSheet(); closeSide(); }
+  });
+  window.addEventListener("resize", function(){
+    var s = $("moreSheet");
+    if (s && s.classList.contains("open")) anchorMenu(s, $("moreBtn"), "above");
+    var pop = $("roomInfoPop");
+    if (pop && !pop.classList.contains("hidden")) anchorMenu(pop, $("roomInfoBtn"), "below");
+  });
   buildMoreSheet();
   /* Self-view mirror: ONLY my own preview/seat photo mirror (natural
      mirror); remote tiles/seats are never transformed, so colleagues
