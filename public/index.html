@@ -12,7 +12,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=20261219-office2">
+  <link rel="stylesheet" href="style.css?v=20261219-office3">
+  <link rel="stylesheet" href="office-photo.css?v=20261219-office3">
 </head>
 <body data-screen="landing">
 <div class="wrap">
@@ -36,8 +37,8 @@
     <div class="lobby">
       <div class="lobby-copy">
         <div class="office-front" aria-label="مكتب The Future Shield على الإنترنت">
-          <div class="office-front-wall"><img class="office-front-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="54" height="54" onerror="this.style.display='none'" /><span>THE <b>FUTURE SHIELD</b></span></div>
-          <div class="office-front-floor"><div class="office-front-table"><span data-i18n="mtg.officeTable">طاولة الاجتماع</span></div><span class="front-chair fc1"></span><span class="front-chair fc2"></span><span class="front-chair fc3"></span><span class="front-chair fc4"></span><span class="front-chair fc5"></span><span class="front-chair fc6"></span></div>
+          <div class="office-front-wall"><img class="office-front-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="54" height="54" onerror="this.style.display='none'" /><span>THE <b>FUTURE SHIELD</b></span><small data-i18n="hero.officeLine">مكتب الشركة على الإنترنت — للفريق والعملاء</small></div>
+          <div class="office-front-floor"><div class="office-front-table"><span data-i18n="mtg.officeTable">طاولة الاجتماع</span></div><span class="front-chair fc1"></span><span class="front-chair fc2"></span><span class="front-chair fc3"></span><span class="front-chair fc4"></span><span class="front-chair fc5"></span><span class="front-chair fc6"></span></div><div class="office-livebar"><span><span class="live-dot"></span><span data-i18n="mtg.officeLobby">لوبي مكتب الشركة</span></span><span class="office-clock" data-office-clock>--:--</span></div>
         </div>
         <span class="kicker" data-i18n="hero.kicker">حصريًا لفريق وعملاء The Future Shield</span>
         <h1 data-i18n-html="hero.h1">اجتماعات شركة <span class="gold">The Future Shield</span> — دون حدّ زمني</h1>
@@ -626,9 +627,10 @@
        small (~110 KB instead of 1.1 MB). */
     (function(){var s=document.querySelector(".brand-logo");if(!s||!s.src)return;document.querySelectorAll(".entry-logo,.room-logo,.app-nav-logo,.empty-logo,.waiting-logo,.office-front-logo").forEach(function(im){im.src=s.src;});})();
   </script>
-  <script src="brand.js?v=20261219-office2"></script>
-  <script src="i18n.js?v=20261219-office2"></script>
-  <script src="app.js?v=20261219-office2"></script>
-  <script src="workspace.js?v=20261219-office2"></script>
+  <script>/* FS-OFFICE-REALISTIC clock */(function(){function t(){var d=new Date(),s=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");document.querySelectorAll("[data-office-clock]").forEach(function(e){e.textContent=s;});}t();setInterval(t,20000);})();</script>
+  <script src="brand.js?v=20261219-office3"></script>
+  <script src="i18n.js?v=20261219-office3"></script>
+  <script src="app.js?v=20261219-office3"></script>
+  <script src="workspace.js?v=20261219-office3"></script>
 </body>
 </html>
