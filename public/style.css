@@ -1500,3 +1500,19 @@ body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
 }
 [data-theme="light"] .office-lobby{ background:repeating-linear-gradient(90deg,rgba(20,38,63,.07) 0 1px,transparent 1px 64px),linear-gradient(180deg,rgba(219,231,244,.8),rgba(185,204,226,.45)); }
 .office-seat .av{ box-shadow:0 0 0 7px rgba(36,58,92,.85),0 12px 20px rgba(0,0,0,.35); }
+
+/* Calm top bar: essentials only, details in contained popover */
+.topbar{ position:relative; }
+.topbar .user-chip,.topbar #liveBadge,.topbar #syncBadge{ display:none !important; }
+.room-info-btn{ display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:7px 12px; border-radius:999px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); font:inherit; font-size:.85rem; font-weight:700; cursor:pointer; }
+.room-info-pop{
+  position:absolute; top:calc(100% + 8px); inset-inline-start:14px; z-index:80;
+  width:min(320px,calc(100vw - 28px)); padding:14px; border-radius:18px;
+  background:var(--surface); border:1px solid var(--line); box-shadow:0 24px 60px rgba(0,0,0,.5);
+  display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+}
+.room-info-pop.hidden{ display:none !important; }
+.room-info-title{ width:100%; font-weight:800; color:var(--ink); }
+.room-info-pop .room-code-chip{ font-size:1rem; padding:10px 14px; }
+.topbar .goldb{ padding:5px 9px; font-size:.75rem; }
+@media (max-width:640px){ .room-info-btn span[data-i18n]{ display:none; } .room-info-btn{ padding:7px 10px; } }

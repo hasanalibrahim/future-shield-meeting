@@ -2565,7 +2565,7 @@
   }
   function updateMediaState(){
     var live = !!(shareStream || camStream || remoteShareStream || Object.keys(remotePeers).length);
-    $("liveBadge").classList.toggle("hidden", !live);
+    $("liveBadge").classList.toggle("hidden", !live); var _lb2=$("liveBadge2"); if(_lb2)_lb2.classList.toggle("hidden", !live);
     $("sessionDot").classList.toggle("idle", !live);
     /* The stage shows ONLY a colleague's shared screen, big and complete.
        Cameras and my own share preview live in their own named tiles in the
@@ -2868,6 +2868,7 @@
     var el = $("syncStatus");
     if (el) el.classList.toggle("on", !!on);
     if ($("syncStatusText")) $("syncStatusText").textContent = text;
+    if ($("syncStatusText2")) $("syncStatusText2").textContent = text;
     var pel = $("peopleSyncStatus");
     if (pel) pel.classList.toggle("on", !!on);
     if ($("peopleSyncText")) $("peopleSyncText").textContent = text;
@@ -4104,7 +4105,7 @@
     var initial = name.trim().charAt(0) || "؟";
     $("userAvatar").textContent = initial; paintAvatar($("userAvatar"), name);
     $("meAvatar").textContent = initial; paintAvatar($("meAvatar"), name);
-    $("userChipName").textContent = name;
+    $("userChipName").textContent = name; var _uc2=$("userChipName2"); if(_uc2)_uc2.textContent=name; var _ua2=$("userAvatar2"); if(_ua2){_ua2.textContent=initial; paintAvatar(_ua2,name);}
     $("meName").textContent = name + fsmT("mtg.youSuffix", " — أنت");
     $("myPtrTag").textContent = name + fsmT("mtg.youPointing", " — أنت تأشّر");
     $("roomCodeChip").textContent = roomCode;
@@ -4453,6 +4454,12 @@
     }
     window.scrollTo(0, 0);
   }
+  (function initRoomInfo(){
+    var btn=$("roomInfoBtn"), pop=$("roomInfoPop"); if(!btn||!pop) return;
+    btn.addEventListener("click",function(ev){ ev.stopPropagation(); var open=pop.classList.toggle("hidden")===false; btn.setAttribute("aria-expanded",open?"true":"false"); });
+    document.addEventListener("click",function(ev){ if(!pop.classList.contains("hidden") && !pop.contains(ev.target)){ pop.classList.add("hidden"); btn.setAttribute("aria-expanded","false"); } });
+    document.addEventListener("keydown",function(ev){ if(ev.key==="Escape"){ pop.classList.add("hidden"); btn.setAttribute("aria-expanded","false"); } });
+  })();
   $("leaveBtn").addEventListener("click", leaveRoom);
 
   /* ---------- canvas ---------- */
