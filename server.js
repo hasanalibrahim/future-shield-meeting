@@ -171,6 +171,7 @@ function normaliseProject(p) {
         durationSec: typeof m.recording.durationSec === 'number' ? m.recording.durationSec : 0,
         startedAt: typeof m.recording.startedAt === 'number' ? m.recording.startedAt : 0,
         by: String(m.recording.by || '').slice(0, 60),
+        byEmail: String(m.recording.byEmail || '').slice(0, 120),
       } : null,
     })) : [],
     members: Array.isArray(p.members) ? p.members.filter(m => m && typeof m.name === 'string').slice(0, 100).map(m => ({
@@ -190,6 +191,8 @@ function normaliseProject(p) {
       type: typeof f.type === 'string' ? f.type.slice(0, 120) : '',
       projectId: String(f.projectId || p.id).slice(0, 64),
       uploader: typeof f.uploader === 'string' ? f.uploader.slice(0, 60) : '',
+      uploaderEmail: typeof f.uploaderEmail === 'string' ? f.uploaderEmail.slice(0, 120) : '',
+      kind: f.kind === 'recording' ? 'recording' : '',
       createdAt: typeof f.createdAt === 'number' ? f.createdAt : Date.now(),
       url: '/api/files/' + String(f.id).slice(0, 64),
     })) : [],
@@ -211,6 +214,118 @@ function saveWorkspace(ws) {
   fs.writeFileSync(tmp, JSON.stringify(clean), 'utf-8');
   fs.renameSync(tmp, WORKSPACE_FILE);
   return clean;
+}
+
+/* FS-REC-PRIVACY 2026-12-20 (Hasan): recordings old+new are manager-only.
+   Ordinary members never receive recording metadata/URLs and direct file
+   access is denied server-side. Allowed: owner/system manager, project
+   owner/manager, or the responsible recorder. Identity is the saved
+   profile email (no password login yet — UI says so honestly). */
+function reqEmail(req, url) {
+  const h = String((req.headers && req.headers['x-tfs-email']) || '').trim().toLowerCase();
+  const q = String(url.searchParams.get('as') || '').trim().toLowerCase();
+  return (h || q).slice(0, 120);
+}
+function accountFor(ws, email) {
+  if (!email) return null;
+  return (ws.accounts || []).find(a => String(a.email || '').toLowerCase() === email) || null;
+}
+function isSystemManager(ws, email) {
+  const a = accountFor(ws, email);
+  return !!a && (a.role === 'owner' || a.role === 'manager');
+}
+function isProjectManager(proj, email) {
+  if (!proj || !email) return false;
+  return (proj.members || []).some(m => String(m.email || '').toLowerCase() === email &&
+    (m.role === 'owner' || m.role === 'manager'));
+}
+function recordingIds(proj) {
+  const ids = new Set();
+  (proj.meetings || []).forEach(m => { if (m.recording && m.recording.fileId) ids.add(m.recording.fileId); });
+  (proj.files || []).forEach(f => { if (f.kind === 'recording' || /^recording-.*\.(webm|mp4)$/i.test(f.name || '')) ids.add(f.id); });
+  return ids;
+}
+function isRecorderOf(ws, email, rec, file) {
+  if (!email) return false;
+  if (rec && String(rec.byEmail || '').toLowerCase() === email) return true;
+  if (file && String(file.uploaderEmail || '').toLowerCase() === email) return true;
+  const a = accountFor(ws, email);
+  if (a && rec && rec.by && a.name === rec.by) return true;
+  if (a && file && file.uploader && a.name === file.uploader &&
+      (file.kind === 'recording' || /^recording-/i.test(file.name || ''))) return true;
+  return false;
+}
+function canAccessRecordingFile(ws, proj, file, email) {
+  if (!recordingIds(proj).has(file.id)) return true; /* ordinary file */
+  if (isSystemManager(ws, email) || isProjectManager(proj, email)) return true;
+  const rec = (proj.meetings || []).map(m => m.recording).find(r => r && r.fileId === file.id) || null;
+  return isRecorderOf(ws, email, rec, file);
+}
+function redactWorkspace(ws, email) {
+  const out = JSON.parse(JSON.stringify(ws));
+  const sysMgr = isSystemManager(ws, email);
+  out.projects.forEach(proj => {
+    if (sysMgr || isProjectManager(proj, email)) return;
+    const keep = new Set();
+    (proj.meetings || []).forEach(m => {
+      if (m.recording && (m.recording.fileId || m.recording.url)) {
+        if (isRecorderOf(ws, email, m.recording, null)) { keep.add(m.recording.fileId); }
+        else m.recording = { restricted: true };
+      }
+      const rids = recordingIds(proj);
+      m.files = (m.files || []).filter(f => !rids.has(f.id) || keep.has(f.id));
+    });
+    const rids = recordingIds(proj);
+    proj.files = (proj.files || []).filter(f => !rids.has(f.id) || keep.has(f.id) ||
+      isRecorderOf(ws, email, null, f));
+  });
+  return out;
+}
+/* A member save must never erase recordings/roles they cannot see, and a
+   member must never promote themselves. Server merges protected parts
+   back from the stored copy unless the poster is a manager. */
+function guardWorkspaceSave(existing, incoming, email) {
+  const sysMgr = isSystemManager(existing, email);
+  const hasOwner = (existing.accounts || []).some(a => a.role === 'owner');
+  if (!sysMgr) {
+    const exByEmail = {};
+    (existing.accounts || []).forEach(a => { exByEmail[String(a.email || '').toLowerCase()] = a; });
+    incoming.accounts = (incoming.accounts || []).map(a => {
+      const ex = exByEmail[String(a.email || '').toLowerCase()];
+      if (ex) return Object.assign({}, a, { role: ex.role });
+      return Object.assign({}, a, { role: (!hasOwner && !(existing.accounts || []).length) ? a.role : 'member' });
+    });
+    (existing.accounts || []).forEach(a => {
+      if (!incoming.accounts.some(x => String(x.email || '').toLowerCase() === String(a.email || '').toLowerCase()))
+        incoming.accounts.push(a);
+    });
+  }
+  const inById = {};
+  (incoming.projects || []).forEach(p => { inById[p.id] = p; });
+  (existing.projects || []).forEach(ex => {
+    const inc = inById[ex.id];
+    if (!inc) { if (!sysMgr) incoming.projects.push(ex); return; }
+    if (sysMgr || isProjectManager(ex, email)) {
+      /* Manager save: still restore a restricted placeholder. */
+      (inc.meetings || []).forEach(m => {
+        if (m.recording && m.recording.restricted) {
+          const old = (ex.meetings || []).find(x => x.id === m.id);
+          m.recording = old ? old.recording : null;
+        }
+      });
+      return;
+    }
+    inc.members = ex.members; inc.permissions = ex.permissions;
+    const exRecFiles = (ex.files || []).filter(f => recordingIds(ex).has(f.id));
+    const incIds = new Set((inc.files || []).map(f => f.id));
+    exRecFiles.forEach(f => { if (!incIds.has(f.id)) inc.files.push(f); });
+    (ex.meetings || []).forEach(old => {
+      const m = (inc.meetings || []).find(x => x.id === old.id);
+      if (m) { if (old.recording) m.recording = old.recording; }
+      else if (old.recording) inc.meetings.push(old);
+    });
+  });
+  return incoming;
 }
 function safeFileName(name) {
   let n = String(name || 'file').replace(/[\\/\0-\x1f\x7f]/g, '').replace(/\.\./g, '.').trim();
@@ -362,7 +477,7 @@ const httpServer = http.createServer(async (req, res) => {
     }
     /* ---------- FS-BATCH2: Workspace + Files API ---------- */
     if (url.pathname === '/api/workspace' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, workspace: loadWorkspace() });
+      return sendJson(res, 200, { ok: true, workspace: redactWorkspace(loadWorkspace(), reqEmail(req, url)) });
     }
     if (url.pathname === '/api/workspace' && req.method === 'POST') {
       let body;
@@ -375,8 +490,10 @@ const httpServer = http.createServer(async (req, res) => {
       }
       const ws = { version: 1, projects: Array.isArray(parsed.projects) ? parsed.projects : (parsed.workspace && Array.isArray(parsed.workspace.projects) ? parsed.workspace.projects : []),
                    accounts: Array.isArray(parsed.accounts) ? parsed.accounts : (parsed.workspace && Array.isArray(parsed.workspace.accounts) ? parsed.workspace.accounts : []) };
-      const saved = saveWorkspace(ws);
-      return sendJson(res, 200, { ok: true, workspace: saved });
+      const email = reqEmail(req, url) || String(parsed.asEmail || '').trim().toLowerCase().slice(0, 120);
+      const guarded = guardWorkspaceSave(loadWorkspace(), ws, email);
+      const saved = saveWorkspace(guarded);
+      return sendJson(res, 200, { ok: true, workspace: redactWorkspace(saved, email) });
     }
     if (url.pathname === '/api/files' && req.method === 'POST') {
       const ct = req.headers['content-type'] || '';
@@ -389,6 +506,8 @@ const httpServer = http.createServer(async (req, res) => {
       const parts = parseMultipart(body, (bm[1] || bm[2]).trim());
       const projectId = String(parts.fields.projectId || '').slice(0, 64);
       const uploader = String(parts.fields.uploader || 'عضو الفريق').slice(0, 60);
+      const uploaderEmail = String(parts.fields.uploaderEmail || '').trim().toLowerCase().slice(0, 120);
+      const fileKind = parts.fields.kind === 'recording' ? 'recording' : '';
       if (!validId(projectId)) return sendJson(res, 400, { ok: false, error: 'معرّف المشروع غير صالح.' });
       if (!parts.file || !parts.file.data || parts.file.data.length === 0) {
         return sendJson(res, 400, { ok: false, error: 'لم يصل أي ملف — جرّب مرة ثانية.' });
@@ -417,7 +536,9 @@ const httpServer = http.createServer(async (req, res) => {
       try { fs.mkdirSync(projDir, { recursive: true }); } catch (e) {}
       fs.writeFileSync(path.join(projDir, storedName), parts.file.data);
       const meta = { id: fileId, name: origName, size: parts.file.data.length,
-        type: ALLOWED_EXTS[ext], projectId, uploader, createdAt: Date.now(), url: '/api/files/' + fileId };
+        type: ALLOWED_EXTS[ext], projectId, uploader, uploaderEmail,
+        kind: (fileKind === 'recording' || /^recording-.*\.(webm|mp4)$/i.test(origName)) ? 'recording' : '',
+        createdAt: Date.now(), url: '/api/files/' + fileId };
       proj.files.push(meta);
       proj.updatedAt = Date.now();
       saveWorkspace(ws);
@@ -430,6 +551,8 @@ const httpServer = http.createServer(async (req, res) => {
       let found = null, proj = null;
       for (const p of ws.projects) { const f = p.files.find(x => x.id === fileId); if (f) { found = f; proj = p; break; } }
       if (!found) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود.' });
+      if (!canAccessRecordingFile(ws, proj, found, reqEmail(req, url)))
+        return sendJson(res, 403, { ok: false, error: 'التسجيلات للمدير والمسؤول عنها فقط.' });
       if (!validId(proj.id)) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود.' });
       const dir = path.join(UPLOADS_DIR, proj.id);
       let diskName = null;
@@ -456,6 +579,8 @@ const httpServer = http.createServer(async (req, res) => {
       let removed = false;
       for (const p of ws.projects) {
         const i = p.files.findIndex(x => x.id === fileId);
+        if (i !== -1 && !canAccessRecordingFile(ws, p, p.files[i], reqEmail(req, url)))
+          return sendJson(res, 403, { ok: false, error: 'التسجيلات للمدير والمسؤول عنها فقط.' });
         if (i !== -1) {
           p.files.splice(i, 1); p.updatedAt = Date.now(); removed = true;
           if (!validId(p.id)) break;
@@ -477,6 +602,9 @@ const httpServer = http.createServer(async (req, res) => {
       const ws = loadWorkspace();
       const i = ws.projects.findIndex(x => x.id === projId);
       if (i === -1) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+      if (recordingIds(ws.projects[i]).size && !isSystemManager(ws, reqEmail(req, url)) &&
+          !isProjectManager(ws.projects[i], reqEmail(req, url)))
+        return sendJson(res, 403, { ok: false, error: 'هذا المشروع فيه تسجيلات — حذفها للمدير فقط.' });
       ws.projects.splice(i, 1);
       saveWorkspace(ws);
       try { fs.rmSync(path.join(UPLOADS_DIR, projId), { recursive: true, force: true }); } catch (e) {}

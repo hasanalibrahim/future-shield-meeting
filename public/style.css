@@ -1579,3 +1579,52 @@ body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
   .office-wall{height:50px;font-size:.82rem}
   .office-wall-sub{display:none}
 }
+
+
+/* FS-LABELS 2026-12-20: designed small state labels (Hasan) */
+.state-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.state-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;
+  font-size:.72rem;font-weight:700;line-height:1.5;border:1px solid transparent;white-space:nowrap}
+.state-pill .sp-ic{font-size:.78rem;line-height:1}
+.state-pill.ok{background:rgba(46,160,90,.16);color:#2ea05a;border-color:rgba(46,160,90,.45)}
+.state-pill.muted{background:rgba(229,72,77,.15);color:#e5484d;border-color:rgba(229,72,77,.5)}
+.state-pill.hand{background:rgba(245,158,11,.18);color:#b97a06;border-color:rgba(245,158,11,.55)}
+.state-pill.host{background:rgba(201,162,39,.18);color:#a8861d;border-color:rgba(201,162,39,.55)}
+.state-pill.share{background:rgba(51,102,204,.15);color:#3366cc;border-color:rgba(51,102,204,.45)}
+.state-pill.camoff{background:rgba(120,130,145,.16);color:#788291;border-color:rgba(120,130,145,.45)}
+[data-theme="dark"] .state-pill.ok{color:#4ade80}
+[data-theme="dark"] .state-pill.hand{color:#fbbf24}
+[data-theme="dark"] .state-pill.host{color:#e5c65b}
+[data-theme="dark"] .state-pill.share{color:#7aa7f0}
+[data-theme="dark"] .state-pill.camoff{color:#a8b3c2}
+.tile .hand-badge{display:inline-flex;align-items:center;gap:5px;box-shadow:0 4px 14px rgba(0,0,0,.35);
+  border:1px solid rgba(255,255,255,.35);animation:handPulse 1.6s ease-in-out infinite}
+@keyframes handPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+.tile .mic-ic{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;
+  border-radius:999px;flex:none;border:1px solid transparent}
+.tile .mic-ic svg{width:14px;height:14px}
+.tile .mic-ic.mic-on{background:rgba(46,160,90,.85);color:#fff;border-color:rgba(255,255,255,.35)}
+.tile .mic-ic.mic-muted{background:#e5484d;color:#fff;border-color:rgba(255,255,255,.4)}
+.tile.speaking .tname{box-shadow:inset 0 -3px 0 #2ea05a}
+.seat-status{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.seat-status .st-dot{width:7px;height:7px;border-radius:50%;background:#2ea05a;flex:none}
+.seat-status.st-hand{background:rgba(245,158,11,.92);color:#231a02}
+.tbtn > span:last-child{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;
+  background:rgba(127,140,160,.14);border:1px solid rgba(127,140,160,.22)}
+.tbtn.active > span:last-child,.tbtn.active-gold > span:last-child{
+  background:rgba(201,162,39,.2);border-color:rgba(201,162,39,.55)}
+.tbtn.off > span:last-child{background:rgba(120,130,145,.16)}
+#micBtn.is-muted > span:last-child{background:rgba(229,72,77,.18);color:#e5484d;border-color:rgba(229,72,77,.55)}
+#micBtn.is-muted .ic{background:rgba(229,72,77,.16);border-color:rgba(229,72,77,.6);color:#e5484d}
+#handBtn[aria-pressed="true"] > span:last-child{background:rgba(245,158,11,.22);color:#b97a06;border-color:rgba(245,158,11,.6)}
+#handBtn[aria-pressed="true"] .ic{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.65)}
+#recordBtn[aria-pressed="true"] > span:last-child{background:rgba(229,72,77,.2);color:#e5484d;border-color:rgba(229,72,77,.6)}
+#recordBtn[aria-pressed="true"] .ic{border-color:#e5484d;box-shadow:0 0 0 3px rgba(229,72,77,.25)}
+.mic-warn{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;font-weight:700;
+  background:rgba(229,72,77,.15);color:#e5484d;border:1px solid rgba(229,72,77,.55)}
+.mic-warn.hidden{display:none}
+@media (max-width:640px){
+  .state-pill{font-size:.68rem;padding:2px 7px}
+  .tbtn > span:last-child{font-size:.68rem;padding:1px 6px}
+  .tile .mic-ic{width:21px;height:21px}
+}

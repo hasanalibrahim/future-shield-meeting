@@ -208,8 +208,8 @@
   function saveServerNow(){
     if (serverSaveT) { clearTimeout(serverSaveT); serverSaveT = null; }
     return fetch("/api/workspace", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projects: wsData.projects, accounts: wsData.accounts || [] })
+      method: "POST", headers: { "Content-Type": "application/json", "x-tfs-email": identity().email || "" },
+      body: JSON.stringify({ projects: wsData.projects, accounts: wsData.accounts || [], asEmail: identity().email || "" })
     }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function(){ setOnline(true); })
     .catch(function(){ setOnline(false); });
@@ -237,7 +237,7 @@
     return out;
   }
   function fetchServer(){
-    return fetch("/api/workspace").then(function(r){
+    return fetch("/api/workspace?as=" + encodeURIComponent(identity().email || ""), { headers: { "x-tfs-email": identity().email || "" } }).then(function(r){
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function(j){
@@ -411,7 +411,7 @@
     if (!p || p.system) return;
     var ok = confirm(wsTf("ws.deleteConfirm", "هل أنت متأكد من حذف مشروع {name}؟ سيتم حذف كل ملفاته ومهامه وملاحظاته وروابطه نهائيًا. هذا الإجراء لا يمكن التراجع عنه.", { name: p.name }));
     if (!ok) return; // without explicit confirm, nothing is deleted — ever
-    fetch("/api/workspace/projects/" + encodeURIComponent(id), { method: "DELETE" })
+      fetch("/api/workspace/projects/" + encodeURIComponent(id), { method: "DELETE", headers: { "x-tfs-email": identity().email || "" } })
       .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); setOnline(true); })
       .catch(function(){ setOnline(false); wsToast(wsT("ws.deleteServerFail", "تعذر حذف المشروع من السيرفر — حُذف من هذا الجهاز فقط، وسيعود عند المزامنة.")); });
     wsData.projects = wsData.projects.filter(function(x){ return x.id !== id; });
@@ -652,11 +652,26 @@
     if (projectBytes(project) + file.size > MAX_PROJECT_BYTES) return wsT("ws.validateBytes", "وصل المشروع للحد الأقصى: 50MB إجمالي. احذف ملفات قديمة حتى تضيف جديدًا.");
     return "";
   }
+  function isRecordingFile(f, project){
+    if (!f) return false;
+    if (f.kind === "recording" || /^recording-.*\.(webm|mp4)$/i.test(f.name || "")) return true;
+    return !!((project && project.meetings) || []).some(function(m){ return m.recording && m.recording.fileId === f.id; });
+  }
+  function canSeeFile(f, project){
+    if (!isRecordingFile(f, project)) return true;
+    var em = (identity().email || "").toLowerCase();
+    var acct = (wsData.accounts || []).filter(function(a){ return (a.email || "").toLowerCase() === em; })[0];
+    if (acct && (acct.role === "owner" || acct.role === "manager")) return true;
+    if (project && (project.members || []).some(function(m){ return (m.email || "").toLowerCase() === em && (m.role === "owner" || m.role === "manager"); })) return true;
+    if ((f.uploaderEmail || "").toLowerCase() === em && em) return true;
+    return !!(f.uploader && f.uploader === identity().name);
+  }
+  function fileUrl(f){ var em = identity().email || ""; return f.url + (f.url.indexOf("?") === -1 ? "?" : "&") + "as=" + encodeURIComponent(em); }
   function fileRow(f, project){
     var row = el("div", "file-row");
     if (isPreviewable(f.name) && /\.(jpg|jpeg|png|webp|gif)$/i.test(f.name)){
-      var img = el("img", "file-thumb"); img.src = f.url; img.alt = f.name; img.loading = "lazy";
-      img.addEventListener("click", function(){ window.open(f.url, "_blank", "noopener"); });
+      var img = el("img", "file-thumb"); img.src = fileUrl(f); img.alt = f.name; img.loading = "lazy";
+      img.addEventListener("click", function(){ window.open(fileUrl(f), "_blank", "noopener"); });
       row.appendChild(img);
     } else {
       var ic = el("span", "file-ic"); ic.innerHTML = fileIcon(f.name); row.appendChild(ic);
@@ -667,12 +682,12 @@
     row.appendChild(main);
     var acts = el("div", "file-actions");
     if (isPreviewable(f.name)){
-      var prev = el("a", "mini-btn"); prev.href = f.url; prev.target = "_blank"; prev.rel = "noopener";
+      var prev = el("a", "mini-btn"); prev.href = fileUrl(f); prev.target = "_blank"; prev.rel = "noopener";
       prev.innerHTML = IC.eye;
       prev.appendChild(document.createTextNode(" " + wsT("ws.preview", "معاينة")));
       acts.appendChild(prev);
     }
-    var dl = el("a", "mini-btn"); dl.href = f.url + (f.url.indexOf("?") === -1 ? "?download=1" : "&download=1");
+    var dl = el("a", "mini-btn"); dl.href = fileUrl(f) + "&download=1";
     dl.innerHTML = IC.download;
     dl.appendChild(document.createTextNode(" " + wsT("ws.download", "تنزيل")));
     acts.appendChild(dl);
@@ -688,7 +703,7 @@
     var p = getProject(openProjectId); if (!p) return;
     var list = $("wsProjFilesList"); if (!list) return;
     list.innerHTML = "";
-    var files = (p.files || []).slice().sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); });
+    var files = (p.files || []).filter(function(f){ return canSeeFile(f, p); }).slice().sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); });
     var shown = files.filter(function(f){ return matchesQuery(f.name + " " + (f.uploader || "")); });
     var _fe = $("wsProjFilesEmptyWrap"); if (_fe) _fe.classList.toggle("hidden", shown.length > 0 || files.length > 0);
     shown.forEach(function(f){ list.appendChild(fileRow(f, p)); });
@@ -700,7 +715,7 @@
     var list = $("roomFilesList"); if (!list) return;
     list.innerHTML = "";
     var p = getProject(currentRoomProjectId || GENERAL_ID);
-    var files = p ? (p.files || []).slice().sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); }) : [];
+    var files = p ? (p.files || []).filter(function(f){ return canSeeFile(f, p); }).slice().sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); }) : [];
     $("roomFilesCount").textContent = String(files.length);
     var hint = $("roomFilesHint");
     if (hint){
@@ -725,6 +740,7 @@
         fd.append("file", file);
         fd.append("projectId", project.id);
         fd.append("uploader", identity().name);
+        fd.append("uploaderEmail", identity().email || "");
         return fetch("/api/files", { method: "POST", body: fd }).then(function(r){
           return r.json().then(function(j){ return { r: r, j: j }; });
         }).then(function(out){
@@ -760,7 +776,7 @@
     var f = (project.files || []).filter(function(x){ return x.id === fileId; })[0];
     if (!f) return;
     if (!confirm(wsTf("ws.fileDelete", "حذف الملف «{name}» من المشروع؟", { name: f.name }))) return;
-    fetch("/api/files/" + encodeURIComponent(fileId), { method: "DELETE" })
+    fetch("/api/files/" + encodeURIComponent(fileId), { method: "DELETE", headers: { "x-tfs-email": identity().email || "" } })
       .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); setOnline(true); })
       .catch(function(){ setOnline(false); wsToast(wsT("ws.fileDeleteServerFail", "تعذر حذف الملف من السيرفر — حُذف من هذا الجهاز فقط.")); });
     project.files = project.files.filter(function(x){ return x.id !== fileId; });

@@ -2885,6 +2885,20 @@
     if (p.hand) bits.push('رافع يده');
     return bits.join(' · ') + ' — متصل';
   }
+  /* FS-LABELS 2026-12-20: small states as designed icon+label pills —
+     muted red, hand amber, speaking/camera green, host gold. */
+  function peerStatePills(p){
+    var en = document.documentElement.lang === "en";
+    function pill(cls, icon, ar, e){ return '<span class="state-pill ' + cls + '"><span class="sp-ic" aria-hidden="true">' + icon + '</span>' + (en ? e : ar) + '</span>'; }
+    var out = [];
+    if (p.isHost) out.push(pill("host", "♛", "المضيف", "Host"));
+    out.push(p.mic ? pill("ok", "🎙", "المايك مفتوح", "Mic on") : pill("muted", "🔇", "المايك مكتوم", "Muted"));
+    if (p.hand) out.push(pill("hand", "✋", "رافع يده", "Hand raised"));
+    out.push(p.sharing ? pill("share", "🖥", "يشارك شاشته", "Sharing screen")
+      : p.cam ? pill("ok", "🎥", "الكاميرا شغالة", "Camera on")
+      : pill("camoff", "🚫", "الكاميرا مغلقة", "Camera off"));
+    return out.join("");
+  }
   function renderPeers(){
     var list = $("peersList");
     if (!list) return;
@@ -2914,7 +2928,8 @@
       av.textContent = (p.name || "؟").trim().charAt(0) || "؟";
       var meta = document.createElement("div"); meta.className = "meta";
       var b = document.createElement("b"); b.textContent = p.name || "مشارك";
-      var s = document.createElement("span"); s.textContent = peerStateText(p);
+      var s = document.createElement("span"); s.className = "state-pills";
+      s.innerHTML = peerStatePills(p);
       meta.appendChild(b); meta.appendChild(s);
       var dot = document.createElement("span"); dot.className = "sdot";
       row.appendChild(av); row.appendChild(meta); row.appendChild(dot);
@@ -3828,6 +3843,9 @@
     var p = peers[sid] || {};
     var open = !!p.mic;
     t.micEl.innerHTML = open ? MIC_SVG_ON : MIC_SVG_OFF;
+    t.micEl.className = 'mic-ic ' + (open ? 'mic-on' : 'mic-muted');
+    t.micEl.title = open ? fsmT("mtg.micOpen", "المايك مفتوح") : fsmT("mtg.micMuted", "المايك مكتوم");
+    t.el.classList.toggle('is-muted', !open);
   }
   function updateRemoteTileHand(sid){
     var t = remotePeers[sid]; if (!t) return;
@@ -3836,7 +3854,7 @@
     var p = peers[sid] || {};
     if (p.hand){
       var b = document.createElement('span');
-      b.className = 'hand-badge'; b.textContent = fsmT("mtg.handBadge", "رافع يده");
+      b.className = 'hand-badge'; b.innerHTML = '<span aria-hidden="true">✋</span> ' + fsmT("mtg.handBadge", "رافع يده");
       t.el.appendChild(b);
     }
   }
@@ -4092,7 +4110,9 @@
       var s = document.createElement("span");
       s.className = "av " + n.cls; s.textContent = n.initial;
       var nmEl = document.createElement("span"); nmEl.className = "seat-name"; nmEl.textContent = n.name;
-      var stEl = document.createElement("span"); stEl.className = "seat-status"; stEl.textContent = n.status;
+      var stEl = document.createElement("span");
+      stEl.className = "seat-status" + (n.hand ? " st-hand" : "");
+      stEl.innerHTML = (n.hand ? '<span aria-hidden="true">✋</span> ' : '<span class="st-dot" aria-hidden="true"></span>') + n.status;
       seat.appendChild(s); seat.appendChild(nmEl); seat.appendChild(stEl);
       avBox.appendChild(seat);
     });
@@ -5095,6 +5115,8 @@
     $("micBtnLabel").textContent = !on ? fsmT("tb.mic", "المايك") : (muted ? fsmT("tb.micUnmute", "فك الكتم") : fsmT("tb.micMute", "كتم المايك"));
     $("micBtn").classList.toggle("active", on && !muted);
     $("micBtn").classList.toggle("off", !on || muted);
+    $("micBtn").classList.toggle("is-muted", !!muted);
+    $("micBtn").setAttribute("aria-pressed", String(on && !muted));
   }
   function sendMicState(){
     if (!roomCode) return;

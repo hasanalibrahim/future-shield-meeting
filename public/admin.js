@@ -34,6 +34,16 @@
   }
   function myRole(){ var a = myAccount(); return a ? (a.role || "member") : "member"; }
   function isManager(){ var r = myRole(); return r === "owner" || r === "manager"; }
+  /* FS-REC-PRIVACY: recordings only for owner/system manager, project
+     manager, or the responsible recorder. Member sees the meeting only. */
+  function canSeeRecording(p, m){
+    if (isManager()) return true;
+    var em = (identity().email || "").toLowerCase(); if (!em) return false;
+    if (p && (p.members || []).some(function(x){ return (x.email || "").toLowerCase() === em && (x.role === "owner" || x.role === "manager"); })) return true;
+    var r = m && m.recording;
+    return !!(r && ((r.byEmail || "").toLowerCase() === em || (r.by && r.by === identity().name)));
+  }
+  function recUrl(u){ var em = identity().email || ""; return u + (u.indexOf("?") === -1 ? "?" : "&") + "as=" + encodeURIComponent(em); }
   function roleLabel(r){ return r === "owner" ? L("المالك", "Owner") : r === "manager" ? L("مدير", "Manager") : L("عضو", "Member"); }
 
   /* ---------- saved account: upsert on entry, first account = owner ---------- */
@@ -112,15 +122,16 @@
     }
     box.innerHTML = ms.map(function(m){
       var chat = (m.chat || []).map(function(c){ return '<div class="adm-chat"><b>' + esc(c.name) + "</b> " + esc(c.text) + "</div>"; }).join("");
-      var files = (m.files || []).map(function(f){ return '<span class="pc-chip">' + esc(f.name) + "</span>"; }).join(" ");
+      var files = (m.files || []).filter(function(f){ return canSeeRecording(p, m) || !/^recording-/i.test(f.name || ""); })
+        .map(function(f){ return '<span class="pc-chip">' + esc(f.name) + "</span>"; }).join(" ");
       return '<article class="adm-meeting" data-mid="' + esc(m.id) + '">' +
         '<div class="adm-meeting-head"><b>' + esc(fmt(m.startedAt)) + '</b><span class="pc-chip" dir="ltr">' + esc(m.roomCode) + "</span>" +
         '<button class="mini-btn adm-join" type="button" data-code="' + esc(m.roomCode) + '">' + esc(L("انضم لهذه الغرفة", "Join this room")) + "</button></div>" +
         '<p class="pc-meta">' + esc(L("الحاضرون: ", "Attendees: ")) + esc((m.attendees || []).join("، ") || "—") + "</p>" +
-        (m.recording && m.recording.url ? '<div class="adm-recording"><video controls preload="metadata" style="width:100%;max-height:320px;border-radius:12px" src="' + esc(m.recording.url) + '"></video>' +
+        (m.recording && m.recording.url && canSeeRecording(p, m) ? '<div class="adm-recording"><video controls preload="metadata" style="width:100%;max-height:320px;border-radius:12px" src="' + esc(recUrl(m.recording.url)) + '"></video>' +
           '<p class="pc-meta">🎥 ' + esc(m.recording.name || "") + " · " + Math.round((m.recording.size || 0) / 1024 / 1024 * 10) / 10 + " MB · " +
           Math.floor((m.recording.durationSec || 0) / 60) + ":" + ("0" + ((m.recording.durationSec || 0) % 60)).slice(-2) + " · " + esc(m.recording.by || "") +
-          ' <a class="mini-btn" href="' + esc(m.recording.url) + '?download=1" download>' + esc(L("تنزيل التسجيل", "Download recording")) + "</a></p></div>" : "") +
+          ' <a class="mini-btn" href="' + esc(recUrl(m.recording.url)) + '&download=1" download>' + esc(L("تنزيل التسجيل", "Download recording")) + "</a></p></div>" : "") +
         (files ? '<p>' + files + "</p>" : "") +
         (chat ? '<details><summary>' + esc(L("محادثة الاجتماع", "Meeting chat")) + " (" + (m.chat || []).length + ")</summary>" + chat + "</details>" : "") +
         '<label class="adm-dec-label">' + esc(L("القرارات والملاحظات", "Decisions & notes")) +
@@ -529,11 +540,13 @@
     var fd = new FormData();
     fd.append("projectId", pid);
     fd.append("uploader", identity().name || "عضو الفريق");
+    fd.append("uploaderEmail", identity().email || "");
+    fd.append("kind", "recording");
     fd.append("file", blob, name);
     fetch("/api/files", { method: "POST", body: fd }).then(function(r){ return r.json(); }).then(function(j){
       if (!j || !j.ok || !j.file) throw new Error("upload");
       pendingRecording = { fileId: j.file.id, name: j.file.name, url: j.file.url, size: j.file.size,
-                           durationSec: durationSec, startedAt: recStartedAt, by: identity().name };
+                           durationSec: durationSec, startedAt: recStartedAt, by: identity().name, byEmail: identity().email || "" };
       /* attach to the live/last meeting entry of the project */
       var w = ws(); var p = w && w.getProject ? w.getProject(pid) : null;
       if (p){
@@ -561,7 +574,7 @@
   });
 
   window.__fsmAdmin = { openSettings: openSettings, renderMeetings: renderMeetings, renderMembers: renderMembers,
-                        myRole: myRole, settings: settings };
+                        myRole: myRole, settings: settings, canSeeRecording: canSeeRecording, isManager: isManager };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function(){ tick(); setInterval(tick, 900); });
   else { tick(); setInterval(tick, 900); }
 })();
