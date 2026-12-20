@@ -1,0 +1,30 @@
+/* FS-ADMIN 2026-12-20: settings panel + project Meetings/Members tabs */
+.adm-modal{position:fixed;inset:0;z-index:400;background:rgba(5,10,20,.62);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:18px}
+.adm-modal.hidden{display:none}
+.adm-card{background:var(--panel,#141c2b);color:var(--text,#eef2f8);border:1px solid var(--border,rgba(255,255,255,.14));border-radius:18px;max-width:680px;width:100%;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.adm-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.adm-head h2{margin:0;font-size:22px}
+.adm-sec{border-top:1px solid var(--border,rgba(255,255,255,.12));padding:16px 0}
+.adm-sec h3{margin:0 0 12px;font-size:17px}
+.adm-check{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;min-height:44px}
+.adm-check input{width:20px;height:20px}
+.adm-member{display:flex;align-items:center;gap:10px;padding:8px 0;flex-wrap:wrap}
+.adm-member .avatar{width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex:none}
+.adm-member-main{display:flex;flex-direction:column;flex:1;min-width:140px}
+.adm-member-main small{opacity:.75}
+.adm-color{width:36px;height:36px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer}
+.adm-level{height:10px;border-radius:6px;background:rgba(127,127,127,.25);overflow:hidden;margin-top:10px}
+#admLevelBar{height:100%;width:0;background:#2e7d5b;transition:width .12s}
+.adm-meeting{border:1px solid var(--border,rgba(255,255,255,.14));border-radius:14px;padding:14px;margin:12px 0}
+.adm-meeting-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-chat{padding:4px 0}
+.adm-dec-label{display:block;margin-top:10px}
+.adm-dec{width:100%;margin-top:6px;border-radius:10px;padding:10px}
+.adm-perms{margin-top:14px}
+.adm-sec select,.adm-member select{min-height:44px;border-radius:10px;padding:6px 10px}
+@media (max-width:760px){.adm-card{padding:16px}.adm-modal{padding:10px}}
+.adm-rec-ind{position:fixed;top:14px;inset-inline-start:50%;transform:translateX(50%);z-index:500;background:rgba(20,8,10,.88);color:#fff;border:1px solid #e5484d;border-radius:999px;padding:8px 16px;font-weight:700;display:flex;gap:8px;align-items:center}
+[dir="ltr"] .adm-rec-ind{transform:translateX(-50%)}
+.adm-rec-ind.hidden{display:none}
+.adm-rec-dot{width:12px;height:12px;border-radius:50%;background:#e5484d;animation:admPulse 1.2s infinite}
+@keyframes admPulse{0%,100%{opacity:1}50%{opacity:.35}}

@@ -209,7 +209,7 @@
     if (serverSaveT) { clearTimeout(serverSaveT); serverSaveT = null; }
     return fetch("/api/workspace", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projects: wsData.projects })
+      body: JSON.stringify({ projects: wsData.projects, accounts: wsData.accounts || [] })
     }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function(){ setOnline(true); })
     .catch(function(){ setOnline(false); });
@@ -243,6 +243,13 @@
     }).then(function(j){
       setOnline(true);
       var srv = (j && j.workspace && Array.isArray(j.workspace.projects)) ? j.workspace.projects : [];
+      var srvAcc = (j && j.workspace && Array.isArray(j.workspace.accounts)) ? j.workspace.accounts : [];
+      if (srvAcc.length || (wsData.accounts || []).length){
+        var byEmail = {};
+        (wsData.accounts || []).forEach(function(a){ if (a && a.email) byEmail[a.email.toLowerCase()] = a; });
+        srvAcc.forEach(function(a){ if (a && a.email && (!byEmail[a.email.toLowerCase()] || (a.lastSeenAt || 0) >= (byEmail[a.email.toLowerCase()].lastSeenAt || 0))) byEmail[a.email.toLowerCase()] = a; });
+        wsData.accounts = Object.keys(byEmail).map(function(k){ return byEmail[k]; });
+      }
       var merged = mergeProjects(wsData.projects, srv);
       var changed = JSON.stringify(merged) !== JSON.stringify(wsData.projects);
       if (changed) { wsData.projects = merged; saveLocal(); renderProjects(); if (openProjectId) renderProjectView(); }
@@ -258,7 +265,7 @@
     var g = getProject(GENERAL_ID);
     if (g) return g;
     g = { id: GENERAL_ID, name: "ملفات الاجتماعات", description: "ملفات اجتماعات بدون مشروع محدد — تُحفظ هنا حتى لا تضيع.", color: "gold", system: true,
-          createdAt: Date.now(), createdBy: "النظام", updatedAt: Date.now(), tasks: [], notes: [], links: [], files: [] };
+          createdAt: Date.now(), createdBy: "النظام", updatedAt: Date.now(), tasks: [], notes: [], links: [], files: [], meetings: [], members: [], permissions: { canStart: true, canShare: true, canManage: true } };
     wsData.projects.unshift(g);
     return g;
   }
@@ -391,7 +398,7 @@
     }
     var now = Date.now();
     var p = { id: uid("prj_"), name: name, description: desc, color: formColor, system: false,
-              createdAt: now, createdBy: identity().name, updatedAt: now, tasks: [], notes: [], links: [], files: [] };
+              createdAt: now, createdBy: identity().name, updatedAt: now, tasks: [], notes: [], links: [], files: [], meetings: [], members: [], permissions: { canStart: true, canShare: true, canManage: true } };
     wsData.projects.push(p);
     saveAll();
     $("wsProjectFormCard").classList.add("hidden");
@@ -474,7 +481,7 @@
     document.querySelectorAll(".ws-tabs .tab-btn").forEach(function(b){
       b.classList.toggle("active", b.getAttribute("data-tab") === currentTab);
     });
-    ["files", "tasks", "notes", "links"].forEach(function(t){
+    ["files", "tasks", "notes", "links", "meetings", "members"].forEach(function(t){
       var panel = $("wsTab-" + t);
       if (panel) panel.classList.toggle("hidden", t !== currentTab);
     });
@@ -483,6 +490,7 @@
     renderTasks();
     renderNotes();
     renderLinks();
+    try { if (window.__fsmAdmin){ window.__fsmAdmin.renderMeetings(); window.__fsmAdmin.renderMembers(); } } catch (e) {}
   }
   function updateTabCounts(){
     var p = getProject(openProjectId); if (!p) return;
@@ -490,6 +498,8 @@
     $("wsTabTasksCount").textContent = String((p.tasks || []).length);
     $("wsTabNotesCount").textContent = String((p.notes || []).length);
     $("wsTabLinksCount").textContent = String((p.links || []).length);
+    var _mc = $("wsTabMeetingsCount"); if (_mc) _mc.textContent = String((p.meetings || []).length);
+    var _mb = $("wsTabMembersCount"); if (_mb) _mb.textContent = String((p.members || []).length);
   }
   function matchesQuery(text){
     var q = projQuery.trim().toLowerCase();
@@ -851,7 +861,14 @@
     enter: enterWorkspace,
     leave: leaveWorkspace,
     openProject: openProject,
-    isEntered: function(){ return wsEntered; }
+    isEntered: function(){ return wsEntered; },
+    getData: function(){ if (!wsData.accounts) wsData.accounts = []; return wsData; },
+    getProject: getProject,
+    getOpenProjectId: function(){ return openProjectId; },
+    saveAll: saveAll,
+    renderProjects: renderProjects,
+    renderProjectView: renderProjectView,
+    startMeetingFromProject: startMeetingFromProject
   };
   window.__fsmHooks = {
     "room-enter": onRoomEnter,
@@ -896,6 +913,7 @@
     wire("wsShowMoreBtn", "click", function(){ shownCount += PAGE_SIZE; renderProjects(); });
     wire("wsBackBtn", "click", showLobby);
     wire("wsProjStartBtn", "click", function(){ if (openProjectId) startMeetingFromProject(openProjectId); });
+    wire("wsProjStartBtn2", "click", function(){ if (openProjectId) startMeetingFromProject(openProjectId); });
     wire("attachBtn", "click", function(){ pickFiles(currentRoomProjectId || GENERAL_ID); });
     wire("roomUploadBtn", "click", function(){ pickFiles(currentRoomProjectId || GENERAL_ID); });
     wire("wsProjUploadBtn", "click", function(){ pickFiles(openProjectId || GENERAL_ID); });

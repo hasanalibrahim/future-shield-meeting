@@ -2992,6 +2992,9 @@
     }
     if (d.type === "office-move"){
       try { window.dispatchEvent(new CustomEvent("fsm-office-move", { detail: { name: d.name || "", seat: d.seat, zone: d.zone } })); } catch(e){}
+    if (d.type === "recording-state"){
+      try { window.dispatchEvent(new CustomEvent("fsm-recording", { detail: { recording: !!d.recording, by: d.by || d.name || "" } })); } catch(e){}
+    }
       return;
     }
     if (d.type === "stream-stop"){
@@ -3323,6 +3326,8 @@
       out = { type: "reaction", cid: clientId, emoji: msg.emoji };
     } else if (msg.type === "office-move"){
       out = { type: "office-move", cid: clientId, seat: msg.seat, zone: msg.zone };
+    } else if (msg.type === "recording-state"){
+      out = { type: "recording-state", cid: clientId, recording: !!msg.recording, by: msg.by || "" };
     } else if (msg.type === "file-shared"){
       /* FS-BATCH2: file events MUST travel over the server too — the
          BroadcastChannel above only reaches tabs in the SAME browser, so
@@ -3968,7 +3973,10 @@
     d.appendChild(b); d.appendChild(document.createTextNode(text));
     $("chatLog").appendChild(d); $("chatLog").scrollTop = $("chatLog").scrollHeight;
   }
+  var chatHistory = [];
   function addChatMsg(name, text, mine){
+    chatHistory.push({ name: name, text: text, at: Date.now() });
+    if (chatHistory.length > 300) chatHistory = chatHistory.slice(-300);
     var d = document.createElement("div"); d.className = "msg";
     var b = document.createElement("b"); b.textContent = mine ? name + fsmT("mtg.youSuffix", " — أنت") : name;
     d.appendChild(b); d.appendChild(document.createTextNode(text));
@@ -4162,7 +4170,12 @@
       /* FS-BATCH1: mute on entry — the mic starts MUTED (permission is
          asked on the join gesture). If refused, the mic simply stays off
          with a status hint, never a blocking dialog on entry. */
-      setTimeout(function(){ if (!micStream && !micOn) startMic(true, true); }, 300);
+      var _joinMuted = true, _joinCamOff = true;
+      try { var _st = JSON.parse(localStorage.getItem("tfs-settings") || "{}");
+        if (_st.joinMuted !== undefined) _joinMuted = !!_st.joinMuted;
+        if (_st.joinCamOff !== undefined) _joinCamOff = !!_st.joinCamOff; } catch(e){}
+      setTimeout(function(){ if (!micStream && !micOn) startMic(_joinMuted, true); }, 300);
+      if (!_joinCamOff) setTimeout(function(){ if (!camStream) startCamera(); }, 600);
     }
     say(fsmTf("mtg.s_welcome", "أهلًا بك، " + esc(name) + ". أنت داخل الغرفة " + esc(roomCode) + " وجاري ربطك بها عبر الأجهزة — شارة «المزامنة» فوق تتحول إلى متصلة أول ما يكتمل الربط. أي شخص يفتح الرابط نفسه من موبايله أو كمبيوتره ويدخل بنفس الرمز " + esc(roomCode) + " يدخل هذه الغرفة نفسها، يظهر اسمه بقائمة المشاركين فورًا، وترون شاشات بعضكم وتسمعون بعضكم. اضغط «شارك شاشتك» أو «الكاميرا» أو «المايك» وكلها تصل إلى البقية في اللحظة نفسها.", { name: esc(name), code: esc(roomCode) }));
     addSystemMsg(fsmTf("mtg.sysJoined", "انضم " + name + " إلى الغرفة " + roomCode + ".", { name: name, code: roomCode }));
@@ -5038,7 +5051,8 @@
     say(fsmT("mtg.s_camReq", "جاري طلب إذن الكاميرا… إذا ظهرت نافذة سماح اضغط «سماح / Allow»."));
     $("camBtnLabel").textContent = fsmT("tb.camReq", "جاري الطلب…");
     var req;
-    try { req = navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+    var _camId = ""; try { _camId = (JSON.parse(localStorage.getItem("tfs-settings") || "{}").camId) || ""; } catch(e){}
+    try { req = navigator.mediaDevices.getUserMedia({ video: _camId ? { deviceId: { exact: _camId } } : true, audio: false }); }
     catch(err){
       $("camBtnLabel").textContent = fsmT("tb.cam", "الكاميرا");
       mediaFail("cam", "الكاميرا", err);
@@ -5185,7 +5199,10 @@
     }
     say(fsmT("mtg.s_micReq", "جاري طلب إذن المايك… إذا ظهرت نافذة سماح اضغط «سماح / Allow»."));
     var req;
-    try { req = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    var _micId = ""; try { _micId = (JSON.parse(localStorage.getItem("tfs-settings") || "{}").micId) || ""; } catch(e){}
+    var _audioCons = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    if (_micId) _audioCons.deviceId = { exact: _micId };
+    try { req = navigator.mediaDevices.getUserMedia({ audio: _audioCons }); }
     catch(err){ if (!silent) mediaFail("mic", "المايك", err); return; }
     Promise.resolve(req).then(function(stream){
       micStream = stream; micOn = true;
@@ -5386,7 +5403,7 @@
   /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are
      built from the real toolbar buttons (icon + label cloned), so the sheet
      always matches the toolbar; tapping one clicks the real button. */
-  var MORE_BTNS = ["drawBtn", "clearBtn", "mirrorBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
+  var MORE_BTNS = ["drawBtn", "clearBtn", "mirrorBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "recordBtn", "managerBtn", "popoutBtn"];
   function buildMoreSheet(){
     var grid = $("moreGrid"); if (!grid) return;
     grid.innerHTML = "";
@@ -5599,6 +5616,8 @@
     isInRoom: function(){ return !!roomCode; },
     isHost: function(){ return isHost; },
     getActiveProjectId: function(){ return activeProjectId; },
+    getPeers: function(){ return Object.keys(peers || {}).map(function(id){ return peers[id] && peers[id].name; }).filter(Boolean); },
+    getChat: function(){ return chatHistory.slice(); },
     setActiveProjectId: function(id){ activeProjectId = id || ""; },
     enterRoom: enterRoom,
     leaveRoom: leaveRoom,

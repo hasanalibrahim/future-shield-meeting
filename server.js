@@ -109,9 +109,21 @@ const ALLOWED_EXTS = {
   '.ppt': 'application/vnd.ms-powerpoint',
   '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
+  '.webm': 'video/webm', '.mp4': 'video/mp4',
   '.zip': 'application/zip',
 };
-function emptyWorkspace() { return { version: 1, projects: [] }; }
+function emptyWorkspace() { return { version: 1, projects: [], accounts: [] }; }
+function normaliseAccount(a) {
+  if (!a || typeof a !== 'object' || typeof a.email !== 'string' || !a.email.trim()) return null;
+  return {
+    id: String(a.id || '').slice(0, 64), name: String(a.name || '').slice(0, 60),
+    email: String(a.email).slice(0, 120),
+    role: ['owner', 'manager', 'member'].includes(a.role) ? a.role : 'member',
+    color: typeof a.color === 'string' ? a.color.slice(0, 24) : '#c9a227',
+    createdAt: typeof a.createdAt === 'number' ? a.createdAt : Date.now(),
+    lastSeenAt: typeof a.lastSeenAt === 'number' ? a.lastSeenAt : Date.now(),
+  };
+}
 function normaliseProject(p) {
   if (!p || typeof p !== 'object') return null;
   if (typeof p.id !== 'string' || !p.id || typeof p.name !== 'string' || !p.name.trim()) return null;
@@ -143,6 +155,35 @@ function normaliseProject(p) {
       url: String(l.url).slice(0, 2000),
       createdAt: typeof l.createdAt === 'number' ? l.createdAt : Date.now(),
     })) : [],
+    meetings: Array.isArray(p.meetings) ? p.meetings.filter(m => m && typeof m.id === 'string').slice(0, 200).map(m => ({
+      id: String(m.id).slice(0, 64), roomCode: String(m.roomCode || '').slice(0, 32),
+      startedAt: typeof m.startedAt === 'number' ? m.startedAt : Date.now(),
+      endedAt: typeof m.endedAt === 'number' ? m.endedAt : 0,
+      attendees: Array.isArray(m.attendees) ? m.attendees.slice(0, 50).map(a => String(a).slice(0, 60)) : [],
+      chat: Array.isArray(m.chat) ? m.chat.slice(-200).map(c => ({ name: String((c && c.name) || '').slice(0, 60), text: String((c && c.text) || '').slice(0, 1000), at: typeof (c && c.at) === 'number' ? c.at : 0 })) : [],
+      files: Array.isArray(m.files) ? m.files.slice(0, 50).map(f => ({ id: String((f && f.id) || '').slice(0, 64), name: String((f && f.name) || '').slice(0, 200), uploader: String((f && f.uploader) || '').slice(0, 60) })) : [],
+      decisions: typeof m.decisions === 'string' ? m.decisions.slice(0, 2000) : '',
+      recording: (m.recording && typeof m.recording === 'object') ? {
+        fileId: String(m.recording.fileId || '').slice(0, 64),
+        name: String(m.recording.name || '').slice(0, 200),
+        url: /^\/api\/files\//.test(String(m.recording.url || '')) ? String(m.recording.url).slice(0, 200) : '',
+        size: typeof m.recording.size === 'number' ? m.recording.size : 0,
+        durationSec: typeof m.recording.durationSec === 'number' ? m.recording.durationSec : 0,
+        startedAt: typeof m.recording.startedAt === 'number' ? m.recording.startedAt : 0,
+        by: String(m.recording.by || '').slice(0, 60),
+      } : null,
+    })) : [],
+    members: Array.isArray(p.members) ? p.members.filter(m => m && typeof m.name === 'string').slice(0, 100).map(m => ({
+      id: String(m.id || '').slice(0, 64), name: String(m.name).slice(0, 60),
+      email: typeof m.email === 'string' ? m.email.slice(0, 120) : '',
+      role: ['owner', 'manager', 'member'].includes(m.role) ? m.role : 'member',
+      color: typeof m.color === 'string' ? m.color.slice(0, 24) : '#c9a227',
+    })) : [],
+    permissions: (p.permissions && typeof p.permissions === 'object') ? {
+      canStart: p.permissions.canStart !== false,
+      canShare: p.permissions.canShare !== false,
+      canManage: p.permissions.canManage !== false,
+    } : { canStart: true, canShare: true, canManage: true },
     files: Array.isArray(p.files) ? p.files.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string').map(f => ({
       id: String(f.id).slice(0, 64), name: String(f.name).slice(0, 200),
       size: typeof f.size === 'number' ? f.size : 0,
@@ -159,11 +200,13 @@ function loadWorkspace() {
     const raw = fs.readFileSync(WORKSPACE_FILE, 'utf-8');
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.projects)) return emptyWorkspace();
-    return { version: 1, projects: parsed.projects.map(normaliseProject).filter(Boolean) };
+    return { version: 1, projects: parsed.projects.map(normaliseProject).filter(Boolean),
+             accounts: Array.isArray(parsed.accounts) ? parsed.accounts.map(normaliseAccount).filter(Boolean) : [] };
   } catch (e) { return emptyWorkspace(); }
 }
 function saveWorkspace(ws) {
-  const clean = { version: 1, projects: (ws.projects || []).map(normaliseProject).filter(Boolean) };
+  const clean = { version: 1, projects: (ws.projects || []).map(normaliseProject).filter(Boolean),
+                  accounts: Array.isArray(ws.accounts) ? ws.accounts.map(normaliseAccount).filter(Boolean) : [] };
   const tmp = WORKSPACE_FILE + '.tmp-' + process.pid;
   fs.writeFileSync(tmp, JSON.stringify(clean), 'utf-8');
   fs.renameSync(tmp, WORKSPACE_FILE);
@@ -330,7 +373,8 @@ const httpServer = http.createServer(async (req, res) => {
       try { parsed = JSON.parse(body.toString('utf-8')); } catch (e) {
         return sendJson(res, 400, { ok: false, error: 'بيانات غير صالحة — أرسل JSON صحيح.' });
       }
-      const ws = { version: 1, projects: Array.isArray(parsed.projects) ? parsed.projects : (parsed.workspace && Array.isArray(parsed.workspace.projects) ? parsed.workspace.projects : []) };
+      const ws = { version: 1, projects: Array.isArray(parsed.projects) ? parsed.projects : (parsed.workspace && Array.isArray(parsed.workspace.projects) ? parsed.workspace.projects : []),
+                   accounts: Array.isArray(parsed.accounts) ? parsed.accounts : (parsed.workspace && Array.isArray(parsed.workspace.accounts) ? parsed.workspace.accounts : []) };
       const saved = saveWorkspace(ws);
       return sendJson(res, 200, { ok: true, workspace: saved });
     }
@@ -339,7 +383,7 @@ const httpServer = http.createServer(async (req, res) => {
       const bm = ct.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
       if (!bm) return sendJson(res, 400, { ok: false, error: 'أرسل الملف بصيغة multipart/form-data.' });
       let body;
-      try { body = await readBody(req, MAX_FILE_BYTES + 1024 * 1024); } catch (e) {
+      try { body = await readBody(req, 41 * 1024 * 1024); } catch (e) {
         return sendJson(res, 413, { ok: false, error: 'الملف كبير جدًا — الحد الأقصى 10MB لكل ملف.' });
       }
       const parts = parseMultipart(body, (bm[1] || bm[2]).trim());
@@ -349,11 +393,12 @@ const httpServer = http.createServer(async (req, res) => {
       if (!parts.file || !parts.file.data || parts.file.data.length === 0) {
         return sendJson(res, 400, { ok: false, error: 'لم يصل أي ملف — جرّب مرة ثانية.' });
       }
-      if (parts.file.data.length > MAX_FILE_BYTES) {
-        return sendJson(res, 413, { ok: false, error: 'الملف أكبر من 10MB — الحد الأقصى 10MB لكل ملف.' });
-      }
       const origName = safeFileName(parts.file.filename);
       const ext = path.extname(origName).toLowerCase();
+      const fileCap = (ext === '.webm' || ext === '.mp4') ? 40 * 1024 * 1024 : MAX_FILE_BYTES;
+      if (parts.file.data.length > fileCap) {
+        return sendJson(res, 413, { ok: false, error: 'الملف أكبر من الحد الأقصى (' + Math.round(fileCap / 1024 / 1024) + 'MB).' });
+      }
       if (!ALLOWED_EXTS[ext]) {
         return sendJson(res, 400, { ok: false, error: 'نوع الملف غير مسموح: ' + (ext || 'بدون امتداد') + ' — المسموح: صور، PDF، Word، Excel، PowerPoint، نص، ZIP. الملفات التنفيذية (.exe وغيرها) محظورة.' });
       }
@@ -393,7 +438,7 @@ const httpServer = http.createServer(async (req, res) => {
       const filePath = path.join(dir, diskName);
       const ext = path.extname(found.name).toLowerCase();
       const mime = ALLOWED_EXTS[ext] || 'application/octet-stream';
-      const inline = (mime.startsWith('image/') || mime === 'application/pdf' || mime.startsWith('text/')) && url.searchParams.get('download') !== '1';
+      const inline = (mime.startsWith('image/') || mime.startsWith('video/') || mime === 'application/pdf' || mime.startsWith('text/')) && url.searchParams.get('download') !== '1';
       res.writeHead(200, {
         'Content-Type': mime,
         'Content-Disposition': (inline ? 'inline' : 'attachment') + '; filename*=UTF-8\'\'' + encodeURIComponent(found.name),
@@ -747,7 +792,7 @@ wss.on('connection', (ws, req) => {
     // track-info / renegotiate / cam-state / screen-state / mic-state /
     // hand / reaction.
     const relayKind = msg.type || msg.kind;
-    if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'hand', 'reaction', 'track-info', 'renegotiate-request', 'file-shared', 'file-deleted', 'office-move'].includes(relayKind)) {
+    if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'hand', 'reaction', 'track-info', 'renegotiate-request', 'file-shared', 'file-deleted', 'office-move', 'recording-state'].includes(relayKind)) {
       // Remember mic/hand state so presence lists stay truthful.
       if (relayKind === 'mic-state') { me.mic = !!msg.mic && !msg.muted; me.muted = !!msg.muted; }
       if (relayKind === 'hand') { me.hand = !!msg.raised; me.handAt = msg.raised ? Date.now() : 0; }
