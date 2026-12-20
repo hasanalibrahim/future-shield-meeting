@@ -4484,7 +4484,7 @@
     canvas.width = Math.round(r.width); canvas.height = Math.round(r.height);
     if (keep && ctx) ctx.drawImage(keep, 0, 0, canvas.width, canvas.height);
   }
-  window.addEventListener("resize", fitCanvas);
+  window.addEventListener("resize", function(){ fitCanvas(); layoutPointers(); });
 
   /* ---------- helpers ---------- */
   /* The presentation surface is the one shared screen both sides point at:
@@ -4539,6 +4539,7 @@
     var r = videoRectIn(h.box, h.video);
     el.style.left = (r.left + Math.max(0,Math.min(1,d.x||0)) * r.width) + "px";
     el.style.top = (r.top + Math.max(0,Math.min(1,d.y||0)) * r.height) + "px";
+    el._nx = Math.max(0,Math.min(1,d.x||0)); el._ny = Math.max(0,Math.min(1,d.y||0));
     el.querySelector(".tag").textContent = (d.name || "زميلك") + " — " + fsmT(d.controlling ? "mtg.controlling" : "mtg.pointing", d.controlling ? "يتحكم" : "يأشّر");
     el.classList.add("show");
     clearTimeout(el._hideT);
@@ -4558,6 +4559,11 @@
       var p = remotePointers[k];
       if (p && p.parentNode !== h.box) h.box.appendChild(p);
     });
+    var rr = videoRectIn(h.box, h.video);
+    Object.keys(remotePointers).forEach(function(k){
+      var p = remotePointers[k];
+      if (p && typeof p._nx === "number"){ p.style.left = (rr.left + p._nx * rr.width) + "px"; p.style.top = (rr.top + p._ny * rr.height) + "px"; }
+    });
     ghostPtr.classList.remove("show");
     /* Do not hide my/mate pointers here: updateMediaState runs on ordinary
        presence/speaking updates and was erasing live pointers. */
@@ -4569,11 +4575,26 @@
     roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
   }
   function videoRectIn(box, v){
+    /* FS-PTR-ACCURACY: displayed-video rect in the box's UNSCALED px.
+       Uses the video ELEMENT's own rect (presenter wrap can differ from
+       the video box) divided by the box's zoom scale, then object-fit:
+       contain letterboxing inside that element. Formula:
+       scale = boxRect.width / box.clientWidth
+       el = {left:(vRect.left-boxRect.left)/scale, ...}
+       s = min(el.w/videoWidth, el.h/videoHeight); vw=videoWidth*s ...
+       left = el.left + (el.w-vw)/2. Sender: nx=(x-left)/width.
+       Receiver: x = left + nx*width. Tip lands on the same video point
+       at any box size, zoom, theatre/fullscreen, RTL or DPR (CSS px). */
     var w = box.clientWidth || 0, h = box.clientHeight || 0;
     if (!v || !v.videoWidth || !v.videoHeight || !w || !h) return { left: 0, top: 0, width: w, height: h };
-    var s = Math.min(w / v.videoWidth, h / v.videoHeight);
+    var br = box.getBoundingClientRect(), vr2 = v.getBoundingClientRect();
+    var scale = (br.width && w) ? (br.width / w) : 1;
+    var el = (vr2.width && vr2.height)
+      ? { left: (vr2.left - br.left) / scale, top: (vr2.top - br.top) / scale, width: vr2.width / scale, height: vr2.height / scale }
+      : { left: 0, top: 0, width: w, height: h };
+    var s = Math.min(el.width / v.videoWidth, el.height / v.videoHeight);
     var vw = v.videoWidth * s, vh = v.videoHeight * s;
-    return { left: (w - vw) / 2, top: (h - vh) / 2, width: vw, height: vh };
+    return { left: el.left + (el.width - vw) / 2, top: el.top + (el.height - vh) / 2, width: vw, height: vh };
   }
   function boxPos(e, box){
     var r = box.getBoundingClientRect();
@@ -5097,7 +5118,7 @@
 
   stage.addEventListener("pointermove", function(e){
     var pos = stagePos(e);
-    var onStage = !!roomCode && pointerOn; /* named pointer only with pointer tool on; normal cursor otherwise */
+    var onStage = !!roomCode && pointerOn && !(shareStream && !remoteShareStream); /* named pointer only with pointer tool on; normal cursor otherwise */
     if (onStage){
       myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
       myPtr.classList.add("show");
@@ -5284,7 +5305,7 @@
   /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are
      built from the real toolbar buttons (icon + label cloned), so the sheet
      always matches the toolbar; tapping one clicks the real button. */
-  var MORE_BTNS = ["drawBtn", "clearBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
+  var MORE_BTNS = ["drawBtn", "clearBtn", "mirrorBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
   function buildMoreSheet(){
     var grid = $("moreGrid"); if (!grid) return;
     grid.innerHTML = "";
@@ -5321,6 +5342,17 @@
     var bd = $("moreBackdrop"); if (bd) bd.classList.remove("open");
   }
   buildMoreSheet();
+  /* Self-view mirror: ONLY my own preview/seat photo mirror (natural
+     mirror); remote tiles/seats are never transformed, so colleagues
+     see text/gestures correct. Default on, remembered. */
+  (function initMirror(){
+    var on = true;
+    try { on = localStorage.getItem("tfs-mirror-self") !== "0"; } catch(e){}
+    function apply(){ document.body.classList.toggle("mirror-self", on); var b=$("mirrorBtn"); if(b)b.setAttribute("aria-pressed", on?"true":"false"); }
+    apply();
+    var mb = $("mirrorBtn");
+    if (mb) mb.addEventListener("click", function(){ on = !on; try{ localStorage.setItem("tfs-mirror-self", on?"1":"0"); }catch(e){} apply(); say(on ? fsmT("mtg.s_mirrorOn","مرآة صورتك مفعّلة — ترى نفسك كالمرآة، وزملاؤك يرونك بصورة صحيحة غير معكوسة.") : fsmT("mtg.s_mirrorOff","مرآة صورتك مغلقة — ترى نفسك كما يراك زملاؤك بالضبط.")); });
+  })();
   if ($("moreBtn")) $("moreBtn").addEventListener("click", openMoreSheet);
   if ($("moreCloseBtn")) $("moreCloseBtn").addEventListener("click", closeMoreSheet);
   if ($("moreBackdrop")) $("moreBackdrop").addEventListener("click", closeMoreSheet);

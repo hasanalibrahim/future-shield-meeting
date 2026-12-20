@@ -240,3 +240,16 @@
   .office-real-wall{ top:10px; inset-inline-start:10px; padding:5px 12px 5px 8px; font-size:.7rem; }
   .office-real-wall .office-front-logo{ width:23px; height:23px; }
 }
+
+/* FS-PTR-ACCURACY + FS-CAM-MIRROR 2026-12-19 */
+/* Pointer tip EXACTLY at the element origin (the sender point):
+   head corner pinned to 0,0, no translate offset. */
+.ptr{ transform:none; }
+.ptr .head{ position:absolute; left:0; top:0; transform:rotate(-45deg); transform-origin:0 0; }
+.ptr .tag{ top:16px; inset-inline-start:14px; }
+/* Self-view mirror ONLY (my tile, presenter cam, my seat photo).
+   Remote tiles/seats: no transform anywhere — never mirrored. */
+body.mirror-self #camVideo,
+body.mirror-self #presenterCamVideo,
+body.mirror-self #realSeats .office-seat.omap-me .omap-video{ transform:scaleX(-1); }
+#remoteTiles .tile video, #realSeats .office-seat:not(.omap-me) .omap-video{ transform:none; }
