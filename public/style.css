@@ -1394,3 +1394,72 @@ body[data-screen="meeting"] .meeting-main-head{ padding:0 2px 8px; }
 .stage-card.theatre .stage,.stage-card:fullscreen .stage{ flex:1; min-height:0; height:auto; aspect-ratio:auto; }
 .presenter-panel.collapsed{ width:auto !important; min-width:230px; }
 @media (max-width:640px){ .presenter-panel.collapsed{ min-width:210px; } }
+
+
+/* ===== FS-TEAM-FIXES-2026-12-19: pointer, clean theatre, office lobby ===== */
+.ptr{ z-index:40 !important; }
+.ptr .tag{ white-space:nowrap; }
+.presenter-share-wrap{ overflow:hidden; }
+.toolbar .tbtn.secondary{ display:none !important; }
+#moreBtn{ display:flex !important; }
+.toolbar{ flex-wrap:nowrap; gap:2px; padding:7px 10px; }
+.toolbar .tbtn{ width:62px; min-width:62px; min-height:64px; }
+.toolbar .tbtn .ic{ width:44px; height:44px; }
+.toolbar .sep{ margin:0 5px; }
+@media (max-width:640px){ .toolbar .tbtn{ width:52px; min-width:52px; } }
+/* Clean enlarge/fullscreen: shared screen only. Essential toolbar and exit
+   appear on hover/tap (controls-visible), otherwise everything else goes. */
+.stage-card.theatre,.stage-card:fullscreen{ position:fixed; inset:0; z-index:90; width:100vw; height:100dvh; padding:0; background:#000; }
+.stage-card.theatre .meeting-main-head,.stage-card:fullscreen .meeting-main-head,
+.stage-card.theatre .filmstrip,.stage-card:fullscreen .filmstrip,
+.stage-card.theatre .meeting-foot,.stage-card:fullscreen .meeting-foot,
+.stage-card.theatre .media-alert,.stage-card:fullscreen .media-alert,
+.stage-card.theatre .zoom-toolbar,.stage-card:fullscreen .zoom-toolbar{ display:none !important; }
+.stage-card.theatre .stage,.stage-card:fullscreen .stage{ flex:1; width:100%; height:100dvh; border:0; border-radius:0; }
+.stage-card.theatre .toolbar,.stage-card:fullscreen .toolbar{
+  position:absolute; left:50%; bottom:14px; transform:translate(-50%,18px); margin:0; z-index:50;
+  opacity:0; pointer-events:none; transition:opacity .25s ease,transform .25s ease;
+}
+.stage-card.theatre.controls-visible .toolbar,.stage-card:fullscreen.controls-visible .toolbar,
+.stage-card.theatre .toolbar:hover,.stage-card:fullscreen .toolbar:hover,
+.stage-card.theatre .toolbar:focus-within,.stage-card:fullscreen .toolbar:focus-within{
+  opacity:1; pointer-events:auto; transform:translate(-50%,0);
+}
+.stage-card.theatre .expand-btn,.stage-card:fullscreen .expand-btn{
+  opacity:0; pointer-events:none; transition:opacity .25s ease;
+}
+.stage-card.theatre.controls-visible .expand-btn,.stage-card:fullscreen.controls-visible .expand-btn,
+.stage-card.theatre .expand-btn:hover,.stage-card:fullscreen .expand-btn:hover,
+.stage-card.theatre .expand-btn:focus-visible,.stage-card:fullscreen .expand-btn:focus-visible{ opacity:1; pointer-events:auto; }
+body:has(.stage-card.theatre) #roomAside,body:has(.stage-card.theatre) .presenter-panel,
+body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
+/* Original TFS office lobby: seats around a meeting table (presence only). */
+.office-lobby{ position:relative; width:min(560px,100%); min-height:190px; margin:4px auto 2px; }
+.office-table{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:min(300px,62%); height:104px; border-radius:52px;
+  display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(180deg,rgba(217,180,91,.22),rgba(217,180,91,.08));
+  border:1px solid rgba(217,180,91,.45); color:var(--gold-bright); font-weight:700;
+  box-shadow:inset 0 0 0 10px rgba(255,255,255,.025),0 18px 40px rgba(0,0,0,.28);
+}
+.office-seats{ position:relative; display:block; width:100%; min-height:190px; }
+.office-seat{ position:absolute; width:92px; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; }
+.office-seat .av{ margin:0 !important; width:46px; height:46px; }
+.seat-name{ max-width:92px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.78rem; font-weight:700; color:var(--ink); }
+.seat-status{ font-size:.68rem; color:var(--ink-soft); }
+.office-seat.seat-0{ left:50%; top:0; transform:translateX(-50%); }
+.office-seat.seat-1{ right:2%; top:18px; }
+.office-seat.seat-2{ right:0; bottom:8px; }
+.office-seat.seat-3{ left:50%; bottom:0; transform:translateX(-50%); }
+.office-seat.seat-4{ left:0; bottom:8px; }
+.office-seat.seat-5{ left:2%; top:18px; }
+.office-seat.seat-6{ right:18%; top:0; }
+.office-seat.seat-7{ right:18%; bottom:0; }
+.office-seat.seat-8{ left:18%; bottom:0; }
+.office-seat.seat-9{ left:18%; top:0; }
+@media (max-width:640px){
+  .office-lobby,.office-seats{ min-height:176px; }
+  .office-table{ width:54%; height:88px; font-size:.82rem; }
+  .office-seat{ width:76px; } .seat-name{ max-width:76px; }
+}

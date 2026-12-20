@@ -3023,14 +3023,7 @@
       return;
     }
     if (d.type === "pointer"){
-      var phost = pointerHost();
-      var prect = videoRectIn(phost.box, phost.video);
-      matePtr.style.left = (prect.left + (d.x || 0) * prect.width) + "px";
-      matePtr.style.top = (prect.top + (d.y || 0) * prect.height) + "px";
-      $("matePtrTag").textContent = (d.name || "زميلك") + (d.controlling ? " — يتحكم" : " — يأشّر");
-      matePtr.classList.add("show");
-      clearTimeout(handleRoomData._ptrT);
-      handleRoomData._ptrT = setTimeout(function(){ matePtr.classList.remove("show"); }, 4000);
+      showRemotePointer(d);
       relayToOtherPeers(d, fromPeerId);
       return;
     }
@@ -3040,7 +3033,7 @@
          segment is drawn once per message id — the same stroke can arrive
          over both transports (BroadcastChannel + server). */
       if (d.mid){ if (seenDraw[d.mid]) return; seenDraw[d.mid] = 1; }
-      var dr = videoRectIn(pointerHost().box, $("remoteVideo"));
+      var _dh = pointerHost(); var dr = videoRectIn(_dh.box, _dh.video);
       var fx = dr.left + (d.from2.x || 0) * dr.width, fy = dr.top + (d.from2.y || 0) * dr.height;
       var tx = dr.left + (d.to.x || 0) * dr.width, ty = dr.top + (d.to.y || 0) * dr.height;
       ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -3537,7 +3530,7 @@
       return;
     }
     if (d.type === "pointer"){
-      handleRoomData({ type: "pointer", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", x: d.x, y: d.y, code: roomCode });
+      handleRoomData({ type: "pointer", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", x: d.x, y: d.y, controlling: !!d.controlling, code: roomCode });
       return;
     }
     if (d.type === "pointer-click"){
@@ -4056,24 +4049,24 @@
     if (!avBox || !who) return;
     var names = [];
     var me = (user && user.name) || "أنت";
-    names.push({ name: me, cls: "gold", initial: (me.trim().charAt(0) || "؟") });
-    Object.keys(peers || {}).slice(0, 4).forEach(function(id){
+    names.push({ name: me, cls: "gold", initial: (me.trim().charAt(0) || "؟"), status: shareStream ? fsmT("mtg.seatSharing","يشارك الشاشة") : (camStream ? fsmT("mtg.seatCam","الكاميرا تعمل") : fsmT("mtg.seatYou","أنت")) });
+    Object.keys(peers || {}).forEach(function(id){
       var p = peers[id] || {};
       var nm = p.name || "مشارك";
-      names.push({ name: nm, cls: peerColor(id), initial: (nm.trim().charAt(0) || "؟") });
+      names.push({ name: nm, cls: peerColor(id), initial: (nm.trim().charAt(0) || "؟"), status: p.sharing ? fsmT("mtg.seatSharing","يشارك الشاشة") : (p.cam ? fsmT("mtg.seatCam","الكاميرا تعمل") : fsmT("mtg.seatPresent","حاضر")) });
     });
     var total = names.length;
     avBox.innerHTML = "";
-    names.slice(0, 5).forEach(function(n){
+    names.slice(0, 10).forEach(function(n, i){
+      var seat = document.createElement("span");
+      seat.className = "office-seat seat-" + i;
       var s = document.createElement("span");
       s.className = "av " + n.cls; s.textContent = n.initial;
-      avBox.appendChild(s);
+      var nmEl = document.createElement("span"); nmEl.className = "seat-name"; nmEl.textContent = n.name;
+      var stEl = document.createElement("span"); stEl.className = "seat-status"; stEl.textContent = n.status;
+      seat.appendChild(s); seat.appendChild(nmEl); seat.appendChild(stEl);
+      avBox.appendChild(seat);
     });
-    if (total > 5){
-      var m = document.createElement("span");
-      m.className = "av more"; m.textContent = "+" + (total - 5);
-      avBox.appendChild(m);
-    }
     var isEn = document.documentElement.lang === "en";
     var labelNames = names.slice(0, 3).map(function(n){ return n.name; });
     if (total <= 1){
@@ -4467,9 +4460,9 @@
     var r = stage.getBoundingClientRect();
     if (r.width < 4) return;
     var keep = null;
-    if (canvas.width > 2) { keep = document.createElement("canvas"); keep.width = canvas.width; keep.height = canvas.height; keep.getContext("2d").drawImage(canvas,0,0); }
+    if (ctx && canvas.width > 2) { keep = document.createElement("canvas"); keep.width = canvas.width; keep.height = canvas.height; var _kctx=keep.getContext("2d"); if(_kctx)_kctx.drawImage(canvas,0,0); }
     canvas.width = Math.round(r.width); canvas.height = Math.round(r.height);
-    if (keep) ctx.drawImage(keep, 0, 0, canvas.width, canvas.height);
+    if (keep && ctx) ctx.drawImage(keep, 0, 0, canvas.width, canvas.height);
   }
   window.addEventListener("resize", fitCanvas);
 
@@ -4512,15 +4505,48 @@
     }
     return { box: stageInner, video: null };
   }
+  var remotePointers = {};
+  function showRemotePointer(d){
+    var h = pointerHost(); if (!h.box) return;
+    var key = String(d.from || d.name || "peer");
+    var el = remotePointers[key];
+    if (!el){
+      el = document.createElement("div"); el.className = "ptr mate remote-ptr";
+      el.innerHTML = '<div class="head"></div><div class="tag"></div>';
+      remotePointers[key] = el;
+    }
+    if (el.parentNode !== h.box) h.box.appendChild(el);
+    var r = videoRectIn(h.box, h.video);
+    el.style.left = (r.left + Math.max(0,Math.min(1,d.x||0)) * r.width) + "px";
+    el.style.top = (r.top + Math.max(0,Math.min(1,d.y||0)) * r.height) + "px";
+    el.querySelector(".tag").textContent = (d.name || "زميلك") + " — " + fsmT(d.controlling ? "mtg.controlling" : "mtg.pointing", d.controlling ? "يتحكم" : "يأشّر");
+    el.classList.add("show");
+    clearTimeout(el._hideT);
+    el._hideT = setTimeout(function(){ el.classList.remove("show"); }, 6000);
+    /* Legacy single element mirrors latest pointer for companion/tests. */
+    if (matePtr.parentNode !== h.box) h.box.appendChild(matePtr);
+    matePtr.style.left = el.style.left; matePtr.style.top = el.style.top;
+    $("matePtrTag").textContent = el.querySelector(".tag").textContent;
+    matePtr.classList.add("show");
+  }
   function layoutPointers(){
-    var h = pointerHost();
+    var h = pointerHost(); if (!h.box) return;
     [myPtr, matePtr, ghostPtr].forEach(function(p){
       if (p && p.parentNode !== h.box) h.box.appendChild(p);
     });
-    myPtr.classList.remove("show");
-    matePtr.classList.remove("show");
-    ghostPtr.classList.remove("show"); /* ghost is never shown in production:
-      a controlling colleague's pointer is matePtr tagged "يتحكم" */
+    Object.keys(remotePointers).forEach(function(k){
+      var p = remotePointers[k];
+      if (p && p.parentNode !== h.box) h.box.appendChild(p);
+    });
+    ghostPtr.classList.remove("show");
+    /* Do not hide my/mate pointers here: updateMediaState runs on ordinary
+       presence/speaking updates and was erasing live pointers. */
+  }
+  function sendPointerNorm(nv){
+    var now = Date.now();
+    if (now - lastPtrSent <= 35) return;
+    lastPtrSent = now;
+    roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
   }
   function videoRectIn(box, v){
     var w = box.clientWidth || 0, h = box.clientHeight || 0;
@@ -4665,8 +4691,15 @@
     var tb = $("toolbar");
     if (tb) tb.classList.remove("idle");
   }
-  document.addEventListener("mousemove", function(){ if (roomCode) wakeToolbar(); });
-  document.addEventListener("touchstart", function(){ if (roomCode) wakeToolbar(); }, { passive: true });
+  var cleanControlsT = null;
+  function wakeCleanControls(){
+    if (!stageCard) return;
+    stageCard.classList.add("controls-visible");
+    clearTimeout(cleanControlsT);
+    cleanControlsT = setTimeout(function(){ stageCard.classList.remove("controls-visible"); }, 2800);
+  }
+  document.addEventListener("mousemove", function(){ if (roomCode){ wakeToolbar(); wakeCleanControls(); } });
+  document.addEventListener("touchstart", function(){ if (roomCode){ wakeToolbar(); wakeCleanControls(); } }, { passive: true });
 
   /* ---------- FS-ZOOM-2026-12-02: viewer zoom / fullscreen / theatre ----------
      Zoom scales #stageInner (video + canvas + pointers + labels together)
@@ -4706,11 +4739,11 @@
     if (!stageCard) return;
     stageCard.classList.toggle("theatre", !!on);
     var tl = $("theatreLabel");
-    if (tl) tl.textContent = on ? "خروج من المسرح" : "مسرح";
+    if (tl) tl.textContent = on ? fsmT("mtg.shrink","تصغير الشاشة") : fsmT("mtg.theatre","مسرح");
     var xl = $("expandStageLabel");
-    if (xl) xl.textContent = on ? "تصغير" : "تكبير الشاشة";
+    if (xl) xl.textContent = on ? fsmT("mtg.shrink","تصغير الشاشة") : fsmT("mtg.expand","تكبير الشاشة");
     var xb2 = $("expandStageBtn");
-    if (xb2) xb2.setAttribute("aria-label", on ? "تصغير الشاشة" : "تكبير الشاشة");
+    if (xb2) xb2.setAttribute("aria-label", on ? fsmT("mtg.shrink","تصغير الشاشة") : fsmT("mtg.expand","تكبير الشاشة"));
     if (window.requestAnimationFrame) requestAnimationFrame(function(){ fitCanvas(); });
     if (on) say(fsmT("mtg.s_theatreOn", "وضع المسرح: المسرح يملأ النافذة كلها — اضغط «خروج من المسرح» أو انقر نقرة مزدوجة على الشاشة للرجوع."));
   }
@@ -5044,17 +5077,13 @@
 
   stage.addEventListener("pointermove", function(e){
     var pos = stagePos(e);
-    var onStage = pointerHost().box === stageInner;
-    if (pointerOn && onStage){
+    var onStage = !!roomCode; /* named pointer works on lobby stage and shared screen */
+    if (onStage){
       myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
       myPtr.classList.add("show");
       if (coordChip) coordChip.textContent = "x: " + pos.nx.toFixed(3) + " · y: " + pos.ny.toFixed(3);
-      var now = Date.now();
-      if (now - lastPtrSent > 45){
-        lastPtrSent = now;
-        var nv = normToVideo(pos, stageInner, pointerHost().video);
-        roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
-      }
+      var nv = normToVideo(pos, stageInner, remoteShareStream ? $("remoteVideo") : shareVideo);
+      sendPointerNorm(nv);
     }
     if (drawing && drawOn){
       ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -5082,9 +5111,9 @@
     if (drawOn){
       drawing = true; lastX = pos.x; lastY = pos.y;
       ctx.fillStyle = "#e3c878"; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, 7); ctx.fill();
-    } else if (pointerOn){
+    } else if (roomCode){
       spawnPing(pos.nx, pos.ny, "");
-      var nv2 = normToVideo(pos, stageInner, pointerHost().video);
+      var nv2 = normToVideo(pos, stageInner, remoteShareStream ? $("remoteVideo") : shareVideo);
       roomSend({ type: "ping", x: nv2.x, y: nv2.y });
       showTag("أشرت هنا — زميلك يشوف الوميض بنفس المكان");
     }
@@ -5099,28 +5128,42 @@
   myShareTile.addEventListener("pointermove", function(e){
     if (!shareStream) return;
     var pos = boxPos(e, myShareTile);
-    if (pointerOn){
-      myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
-      myPtr.classList.add("show");
-      var now = Date.now();
-      if (now - lastPtrSent > 45){
-        lastPtrSent = now;
-        var nv = normToVideo(pos, myShareTile, shareVideo);
-        roomSend({ type: "pointer", x: nv.x, y: nv.y, controlling: controlActive });
-      }
-    }
+    myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
+    myPtr.classList.add("show");
+    sendPointerNorm(normToVideo(pos, myShareTile, shareVideo));
   });
   myShareTile.addEventListener("pointerleave", function(){
     myPtr.classList.remove("show");
     ghostPtr.classList.remove("show");
   });
   myShareTile.addEventListener("pointerdown", function(e){
-    if (!shareStream || !pointerOn) return;
+    if (!shareStream) return;
     var pos = boxPos(e, myShareTile);
     var nv = normToVideo(pos, myShareTile, shareVideo);
     spawnPingPx(myShareTile, pos.x, pos.y, "");
     roomSend({ type: "ping", x: nv.x, y: nv.y });
   });
+
+  /* Sharer pointing on the presenter side window: this was missing, so a
+     sharer moving over their own side preview sent no pointer at all. */
+  var presenterWrap = $("presenterShareWrap");
+  if (presenterWrap){
+    presenterWrap.addEventListener("pointermove", function(e){
+      if (!shareStream) return;
+      var pos = boxPos(e, presenterWrap);
+      if (myPtr.parentNode !== presenterWrap) presenterWrap.appendChild(myPtr);
+      myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
+      myPtr.classList.add("show");
+      sendPointerNorm(normToVideo(pos, presenterWrap, $("presenterShareVideo")));
+    });
+    presenterWrap.addEventListener("pointerdown", function(e){
+      if (!shareStream) return;
+      var pos = boxPos(e, presenterWrap);
+      var nv = normToVideo(pos, presenterWrap, $("presenterShareVideo"));
+      spawnPingPx(presenterWrap, pos.x, pos.y, "");
+      roomSend({ type: "ping", x: nv.x, y: nv.y });
+    });
+  }
 
   /* ---------- drawing ---------- */
   $("drawBtn").addEventListener("click", function(){
@@ -5221,7 +5264,7 @@
   /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are
      built from the real toolbar buttons (icon + label cloned), so the sheet
      always matches the toolbar; tapping one clicks the real button. */
-  var MORE_BTNS = ["drawBtn", "clearBtn", "reactBtn", "peopleBtn", "chatBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
+  var MORE_BTNS = ["drawBtn", "clearBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "popoutBtn"];
   function buildMoreSheet(){
     var grid = $("moreGrid"); if (!grid) return;
     grid.innerHTML = "";
