@@ -203,3 +203,40 @@
   #stageEmpty .code-row{ max-width:calc(100vw - 20px); }
   #stageEmpty .empty-who{ display:block; width:100%; }
 }
+
+/* FS-LOBBY-PURE 2026-12-19 — lobby photo pure: no code strip, no share/cam
+   buttons on the photo (they live in Tools/Details), small side label,
+   pointer/drawing/hand above everything. */
+.alone-card{ display:none !important; }
+#stageEmpty .code-row, #stageEmpty .actions, #stageEmpty .hint, #stageEmpty .empty-self{ display:none !important; }
+#stageEmpty h1{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; padding:0; border:none; background:none; box-shadow:none; }
+.room-info-who{ display:block; font-size:.86rem; font-weight:700; color:var(--ink-soft); }
+.room-info-who:empty{ display:none; }
+/* small logo + lobby label chip at the side/corner, office stays clear */
+.office-real-wall{
+  top:12px; inset-inline-start:12px; left:auto; transform:none;
+  flex-direction:row; align-items:center; gap:9px;
+  padding:6px 14px 6px 10px; border-radius:999px; font-size:.78rem; letter-spacing:.1em;
+}
+.office-real-wall .office-front-logo{ width:27px; height:27px; }
+.office-wall-txt{ display:flex; flex-direction:column; align-items:flex-start; line-height:1.25; }
+.office-real-wall small{ font-size:.8rem; }
+/* pointer/drawing/hand ABOVE photo, seats and panels.
+   Root cause: .stage-inner (z1) held .ptr z40 inside its stacking
+   context, under #stageEmpty (z2) — pointer went behind the lobby. */
+.stage-inner{ z-index:35; pointer-events:none; }
+.stage-inner canvas.draw{ z-index:38; }
+.stage-inner canvas.draw.on{ pointer-events:auto; }
+.ptr, .presenter-share-wrap .ptr{ z-index:60 !important; }
+.ping{ z-index:60 !important; }
+.zoom-toolbar, .expand-btn{ z-index:45; }
+.tile .hand-badge, #realSeats .office-seat.omap-hand .seat-status{
+  position:relative; z-index:60; background:#f59e0b; color:#111827; font-weight:800;
+}
+#realSeats .office-seat.omap-hand::before{
+  background:radial-gradient(circle, rgba(255,196,64,.8) 0%, rgba(245,158,11,.42) 42%, rgba(245,158,11,0) 72%);
+}
+@media (max-width:760px){
+  .office-real-wall{ top:10px; inset-inline-start:10px; padding:5px 12px 5px 8px; font-size:.7rem; }
+  .office-real-wall .office-front-logo{ width:23px; height:23px; }
+}

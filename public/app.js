@@ -3111,6 +3111,7 @@
         peers[hk].handAt = d.raised ? (d.at || Date.now()) : 0;
         renderPeers();
         updateRemoteTileHand(hk);
+        updateEmptyState();
         if (d.raised) showToast(fsmTf("mtg.t_handUp", (d.name || "مشارك") + " رفع يده", { name: (d.name || "مشارك") }));
       }
       return;
@@ -4062,17 +4063,17 @@
     if (!avBox || !who) return;
     var names = [];
     var me = (user && user.name) || "أنت";
-    names.push({ name: me, cls: "gold", initial: (me.trim().charAt(0) || "؟"), status: shareStream ? fsmT("mtg.seatSharing","يشارك الشاشة") : (camStream ? fsmT("mtg.seatCam","الكاميرا تعمل") : fsmT("mtg.seatYou","أنت")) });
+    names.push({ name: me, cls: "gold", initial: (me.trim().charAt(0) || "؟"), status: handRaised ? fsmT("mtg.handBadge","رافع يده") : (shareStream ? fsmT("mtg.seatSharing","يشارك الشاشة") : (camStream ? fsmT("mtg.seatCam","الكاميرا تعمل") : fsmT("mtg.seatYou","أنت"))), hand: handRaised });
     Object.keys(peers || {}).forEach(function(id){
       var p = peers[id] || {};
       var nm = p.name || "مشارك";
-      names.push({ name: nm, cls: peerColor(id), initial: (nm.trim().charAt(0) || "؟"), status: p.sharing ? fsmT("mtg.seatSharing","يشارك الشاشة") : (p.cam ? fsmT("mtg.seatCam","الكاميرا تعمل") : fsmT("mtg.seatPresent","حاضر")) });
+      names.push({ name: nm, cls: peerColor(id), initial: (nm.trim().charAt(0) || "؟"), status: p.hand ? fsmT("mtg.handBadge","رافع يده") : (p.sharing ? fsmT("mtg.seatSharing","يشارك الشاشة") : (p.cam ? fsmT("mtg.seatCam","الكاميرا تعمل") : fsmT("mtg.seatPresent","حاضر"))), hand: !!p.hand });
     });
     var total = names.length;
     avBox.innerHTML = "";
     names.slice(0, 10).forEach(function(n, i){
       var seat = document.createElement("span");
-      seat.className = "office-seat seat-" + i;
+      seat.className = "office-seat seat-" + i + (n.hand ? " omap-hand" : "");
       var s = document.createElement("span");
       s.className = "av " + n.cls; s.textContent = n.initial;
       var nmEl = document.createElement("span"); nmEl.className = "seat-name"; nmEl.textContent = n.name;
@@ -4121,7 +4122,7 @@
     $("meName").textContent = name + fsmT("mtg.youSuffix", " — أنت");
     $("myPtrTag").textContent = name + fsmT("mtg.youPointing", " — أنت تأشّر");
     $("roomCodeChip").textContent = roomCode;
-    $("aloneCode").textContent = roomCode;
+    var _ac=$("aloneCode"); if(_ac)_ac.textContent = roomCode;
     var _erc = $("emptyRoomCode"); if (_erc) _erc.textContent = roomCode;
     var _tc2 = $("topCount"); if (_tc2) _tc2.textContent = "1/" + MAX_PARTICIPANTS;
     updateEmptyState();
@@ -4665,7 +4666,7 @@
     announcePresence();
   }
   $("shareBtn").addEventListener("click", function(){ shareStream ? stopShare() : startShare(); });
-  $("emptyShareBtn").addEventListener("click", startShare);
+  var _esb=$("emptyShareBtn"); if(_esb)_esb.addEventListener("click", startShare);
   $("shareWaitBtn").addEventListener("click", function(){
     if (shareWaitPeer){
       wantLog["share|" + shareWaitPeer] = { n: 0, at: 0 };
@@ -4690,7 +4691,7 @@
       navigator.clipboard.writeText(text).then(done).catch(fallback);
     } else fallback();
   }
-  $("copyCodeBtn").addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
+  var _ccb=$("copyCodeBtn"); if(_ccb)_ccb.addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
   var _ctb = $("copyTopCodeBtn"); if (_ctb) _ctb.addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
   var _ecb = $("emptyCopyBtn"); if (_ecb) _ecb.addEventListener("click", function(){ copyText(roomCode, fsmT("mtg.copied", "تم نسخ الرمز")); });
   var _eclb = $("emptyCopyLinkBtn"); if (_eclb) _eclb.addEventListener("click", function(){
@@ -4937,7 +4938,7 @@
     });
   }
   $("camBtn").addEventListener("click", function(){ camStream ? stopCamera() : startCamera(); });
-  $("emptyCamBtn").addEventListener("click", function(){ camStream ? stopCamera() : startCamera(); });
+  var _ecam=$("emptyCamBtn"); if(_ecam)_ecam.addEventListener("click", function(){ camStream ? stopCamera() : startCamera(); });
 
   /* ---------- mic ---------- */
     function stopMic(){
@@ -5096,7 +5097,7 @@
 
   stage.addEventListener("pointermove", function(e){
     var pos = stagePos(e);
-    var onStage = !!roomCode; /* named pointer works on lobby stage and shared screen */
+    var onStage = !!roomCode && pointerOn; /* named pointer only with pointer tool on; normal cursor otherwise */
     if (onStage){
       myPtr.style.left = pos.x + "px"; myPtr.style.top = pos.y + "px";
       myPtr.classList.add("show");
