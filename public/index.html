@@ -12,9 +12,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=20261219-office9">
-  <link rel="stylesheet" href="office-photo.css?v=20261219-office9">
-  <link rel="stylesheet" href="office-map.css?v=20261219-office9">
+  <link rel="stylesheet" href="style.css?v=20261219-office10">
+  <link rel="stylesheet" href="office-photo.css?v=20261219-office10">
+  <link rel="stylesheet" href="office-map.css?v=20261219-office10">
 </head>
 <body data-screen="landing">
 <div class="wrap">
@@ -612,28 +612,41 @@
     (function(){var s=document.querySelector(".brand-logo");if(!s||!s.src)return;document.querySelectorAll(".entry-logo,.room-logo,.app-nav-logo,.empty-logo,.waiting-logo,.office-front-logo").forEach(function(im){im.src=s.src;});})();
   </script>
   <script>/* FS-OFFICE-REALISTIC clock */(function(){function t(){var d=new Date(),s=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");document.querySelectorAll("[data-office-clock]").forEach(function(e){e.textContent=s;});}t();setInterval(t,20000);})();</script>
-  <script>/* FS-BARS-AUTOHIDE: clear toggle handles + edge hover + idle hide */(function(){
-var timer=null,manual=false;
-function labels(){var en=document.documentElement.lang==="en";var t=document.getElementById("barToggleTop"),b=document.getElementById("barToggleBottom");if(t){t.querySelector(".bar-handle-label").textContent=en?"Top bar":"الشريط العلوي";t.querySelector(".bar-chev").textContent=document.body.classList.contains("hide-top")?"⌄":"⌃";}if(b){b.querySelector(".bar-handle-label").textContent=en?"Tools":"الأدوات";b.querySelector(".bar-chev").textContent=document.body.classList.contains("hide-bottom")?"⌃":"⌄";}}
+  <script>/* FS-BARS-LOWER-RAISE: click/drag handles + edge, manual pin wins over auto-hide (Hasan Dec 19 22:15) */(function(){
+var timer=null,pinned={top:false,bottom:false},lastManualHide={top:0,bottom:0};
+function hidden(which){return document.body.classList.contains("hide-"+which);}
+function labels(){var en=document.documentElement.lang==="en";var t=document.getElementById("barToggleTop"),b=document.getElementById("barToggleBottom");
+ if(t){t.querySelector(".bar-handle-label").textContent=en?"Top bar":"الشريط العلوي";t.querySelector(".bar-chev").textContent=hidden("top")?"⌄":"⌃";t.setAttribute("aria-expanded",String(!hidden("top")));}
+ if(b){b.querySelector(".bar-handle-label").textContent=en?"Tools":"الأدوات";b.querySelector(".bar-chev").textContent=hidden("bottom")?"⌃":"⌄";b.setAttribute("aria-expanded",String(!hidden("bottom")));}}
 function busy(){return document.querySelector(".room-info-pop:not(.hidden),.more-sheet.open")||document.activeElement&&document.activeElement.closest&&document.activeElement.closest(".topbar,.toolbar");}
-function hide(){if(document.body.dataset.screen!=="meeting"||busy())return;document.body.classList.add("hide-top","hide-bottom");labels();}
-function show(){document.body.classList.remove("hide-top","hide-bottom");labels();arm();}
-function arm(){clearTimeout(timer);if(!manual)timer=setTimeout(hide,7000);}
-function activity(){if(manual)return;if(document.body.classList.contains("hide-top"))show();else arm();}
-document.addEventListener("mousemove",activity,{passive:true});document.addEventListener("touchstart",activity,{passive:true});document.addEventListener("keydown",activity);
-var tt=document.getElementById("barToggleTop"),bt=document.getElementById("barToggleBottom");
-if(tt)tt.addEventListener("click",function(){manual=true;document.body.classList.toggle("hide-top");labels();});
-if(bt)bt.addEventListener("click",function(){manual=true;document.body.classList.toggle("hide-bottom");labels();});
-var et=document.getElementById("barEdgeTop"),eb=document.getElementById("barEdgeBottom");
-if(et)et.addEventListener("mouseenter",function(){manual=false;document.body.classList.remove("hide-top");labels();arm();});
-if(eb)eb.addEventListener("mouseenter",function(){manual=false;document.body.classList.remove("hide-bottom");labels();arm();});
+function setBar(which,hide,manual){document.body.classList.toggle("hide-"+which,hide);if(manual){pinned[which]=true;if(hide)lastManualHide[which]=Date.now();}labels();}
+function toggle(which){setBar(which,!hidden(which),true);arm();}
+function autoHide(){if(document.body.dataset.screen!=="meeting"||busy())return;["top","bottom"].forEach(function(w){if(!pinned[w])setBar(w,true,false);});}
+function arm(){clearTimeout(timer);timer=setTimeout(autoHide,9000);}
+function activity(){arm();} /* movement only delays auto-hide; never reopens a bar */
+document.addEventListener("mousemove",activity,{passive:true});
+document.addEventListener("keydown",activity);
+function edgeShow(which){if(!hidden(which))return;if(Date.now()-lastManualHide[which]<1600)return; /* don't fight a manual lower */
+ pinned[which]=false;setBar(which,false,false);arm();}
+function wire(btnId,which,edgeId){var btn=document.getElementById(btnId),edge=document.getElementById(edgeId);if(!btn)return;
+ var dragY=null,dragged=false;
+ btn.addEventListener("pointerdown",function(e){dragY=e.clientY;dragged=false;try{btn.setPointerCapture(e.pointerId);}catch(_){}});
+ btn.addEventListener("pointermove",function(e){if(dragY===null)return;var dy=e.clientY-dragY;
+  if(Math.abs(dy)>26){dragged=true;var wantHide=(which==="bottom")?dy>0:dy<0;if(wantHide!==hidden(which))toggle(which);dragY=e.clientY;}});
+ btn.addEventListener("pointerup",function(){dragY=null;});
+ btn.addEventListener("pointercancel",function(){dragY=null;});
+ btn.addEventListener("click",function(e){if(dragged){dragged=false;e.preventDefault();return;}toggle(which);});
+ if(edge){edge.addEventListener("mouseenter",function(){edgeShow(which);});
+  edge.addEventListener("touchstart",function(){edgeShow(which);},{passive:true});}}
+wire("barToggleTop","top","barEdgeTop");
+wire("barToggleBottom","bottom","barEdgeBottom");
 new MutationObserver(function(){labels();arm();}).observe(document.body,{attributes:true,attributeFilter:["data-screen"]});
 labels();arm();
 })();</script>
-  <script src="brand.js?v=20261219-office9"></script>
-  <script src="i18n.js?v=20261219-office9"></script>
-  <script src="app.js?v=20261219-office9"></script>
-  <script src="office-map.js?v=20261219-office9"></script>
-  <script src="workspace.js?v=20261219-office9"></script>
+  <script src="brand.js?v=20261219-office10"></script>
+  <script src="i18n.js?v=20261219-office10"></script>
+  <script src="app.js?v=20261219-office10"></script>
+  <script src="office-map.js?v=20261219-office10"></script>
+  <script src="workspace.js?v=20261219-office10"></script>
 </body>
 </html>

@@ -61,12 +61,17 @@ body[data-screen="meeting"] .topbar{transition:transform .45s ease,opacity .45s 
 body[data-screen="meeting"] .toolbar{transition:transform .45s ease,opacity .45s ease,margin .45s ease}
 body.hide-top .topbar{transform:translateY(-140%);opacity:0;pointer-events:none;margin-top:-68px}
 body.hide-bottom .toolbar{transform:translateY(180%);opacity:0;pointer-events:none;margin-bottom:-96px}
-.bar-handle{position:fixed;left:50%;transform:translateX(-50%);z-index:95;display:none;align-items:center;gap:7px;min-height:34px;padding:5px 16px;border:1px solid rgba(217,180,91,.65);background:rgba(8,18,36,.88);color:#f0d488;font:inherit;font-size:.8rem;font-weight:800;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 12px 30px rgba(0,0,0,.45)}
+/* Handles sit attached to their bar (below topbar / above toolbar) so they
+   never cover bar buttons; when the bar hides, the handle docks to the edge. */
+.bar-handle{position:fixed;left:50%;transform:translateX(-50%);z-index:200;display:none;align-items:center;gap:7px;min-height:40px;min-width:132px;justify-content:center;padding:7px 18px;border:1px solid rgba(217,180,91,.8);background:rgba(8,18,36,.94);color:#f0d488;font:inherit;font-size:.82rem;font-weight:800;cursor:grab;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;backdrop-filter:blur(8px);box-shadow:0 12px 30px rgba(0,0,0,.5);transition:top .45s ease,bottom .45s ease}
+.bar-handle:active{cursor:grabbing}
 body[data-screen="meeting"] .bar-handle{display:inline-flex}
-.bar-handle-top{top:0;border-top:0;border-radius:0 0 16px 16px}
-.bar-handle-bottom{bottom:0;border-bottom:0;border-radius:16px 16px 0 0}
-.bar-chev{font-size:1rem;line-height:1}
-.bar-edge{position:fixed;left:0;right:0;height:16px;z-index:94;display:none}
+.bar-handle-top{top:64px;border-radius:0 0 16px 16px}
+body.hide-top .bar-handle-top{top:0}
+.bar-handle-bottom{bottom:98px;border-radius:16px 16px 0 0}
+body.hide-bottom .bar-handle-bottom{bottom:0}
+.bar-chev{font-size:1.05rem;line-height:1}
+.bar-edge{position:fixed;left:0;right:0;height:14px;z-index:190;display:none}
 body[data-screen="meeting"] .bar-edge{display:block}
 .bar-edge-top{top:0}.bar-edge-bottom{bottom:0}
 /* compact centre heading: one line, no square text box */
@@ -90,5 +95,7 @@ body.hide-top.hide-bottom[data-screen="meeting"] .stage{height:calc(100dvh - 108
  body.hide-top.hide-bottom[data-screen="meeting"] .stage{height:calc(100dvh - 96px)}
  .empty-card>p{display:none}
  .office-lobby{min-height:260px}
- .bar-handle{padding:5px 12px;font-size:.74rem}
+ .bar-handle{padding:7px 14px;font-size:.78rem;min-height:44px}
+ .bar-handle-bottom{bottom:92px}body.hide-bottom .bar-handle-bottom{bottom:0}
+ .bar-handle-top{top:60px}body.hide-top .bar-handle-top{top:0}
 }
