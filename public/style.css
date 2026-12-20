@@ -1516,3 +1516,66 @@ body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
 .room-info-pop .room-code-chip{ font-size:1rem; padding:10px 14px; }
 .topbar .goldb{ padding:5px 9px; font-size:.75rem; }
 @media (max-width:640px){ .room-info-btn span[data-i18n]{ display:none; } .room-info-btn{ padding:7px 10px; } }
+
+/* ===== FS-OFFICE-VISIBLE-2026-12-19: unmistakable office, not a faint strip ===== */
+.lobby-copy{justify-content:flex-start}
+.office-front{margin:0 0 18px;border:2px solid rgba(217,180,91,.65);box-shadow:0 30px 70px rgba(0,0,0,.5)}
+.office-front-wall{padding:14px 18px;background:linear-gradient(180deg,#1b2f4f,#12233d);font-size:1.05rem;font-weight:800;color:#fff}
+[data-theme="light"] .office-front-wall{background:linear-gradient(180deg,#e8eff8,#cfdff1);color:#0e1626}
+.office-front-floor{min-height:300px;background:
+  linear-gradient(180deg,transparent 0 46%,rgba(0,0,0,.38) 100%),
+  repeating-linear-gradient(90deg,rgba(255,255,255,.14) 0 2px,transparent 2px 64px),
+  repeating-linear-gradient(0deg,rgba(255,255,255,.10) 0 2px,transparent 2px 40px),
+  linear-gradient(180deg,#2a4a75,#13263f)}
+[data-theme="light"] .office-front-floor{background:repeating-linear-gradient(90deg,rgba(20,38,63,.18) 0 2px,transparent 2px 64px),repeating-linear-gradient(0deg,rgba(20,38,63,.14) 0 2px,transparent 2px 40px),linear-gradient(180deg,#c9daf0,#93b2d4)}
+.office-front-table{width:min(380px,70%);height:132px;border-radius:66px;border:3px solid #d9b45b;
+  background:radial-gradient(ellipse at 50% 38%,#8a6a35,#5d451f 55%,#3d2c12);color:#ffe9b0;font-size:1.1rem;
+  box-shadow:0 30px 50px rgba(0,0,0,.55),inset 0 0 0 14px rgba(255,233,176,.12)}
+.front-chair{width:62px;height:62px;border-radius:16px 16px 20px 20px;border:2px solid rgba(240,212,136,.85);
+  background:linear-gradient(180deg,#3f6396,#1d3557);box-shadow:0 16px 26px rgba(0,0,0,.5)}
+.front-chair::before{content:"";position:absolute;left:10px;right:10px;top:9px;height:20px;border-radius:10px;background:rgba(255,255,255,.18)}
+/* Pre-share lobby fills the stage */
+.stage-empty{padding:10px}
+.empty-card{width:min(860px,100%);gap:7px;padding:6px 10px}
+.empty-card .empty-logo{display:none}
+.empty-card h1{font-size:1.3rem}
+.empty-card p{margin:0;font-size:.92rem}
+.office-lobby{width:min(760px,100%);min-height:330px;margin:2px auto;border:2px solid rgba(217,180,91,.6);border-radius:24px;overflow:hidden;
+  background:linear-gradient(180deg,transparent 0 44%,rgba(0,0,0,.4) 100%),
+  repeating-linear-gradient(90deg,rgba(255,255,255,.13) 0 2px,transparent 2px 64px),
+  repeating-linear-gradient(0deg,rgba(255,255,255,.09) 0 2px,transparent 2px 40px),
+  linear-gradient(180deg,#2a4a75,#12263f)}
+[data-theme="light"] .office-lobby{background:repeating-linear-gradient(90deg,rgba(20,38,63,.16) 0 2px,transparent 2px 64px),repeating-linear-gradient(0deg,rgba(20,38,63,.12) 0 2px,transparent 2px 40px),linear-gradient(180deg,#c9daf0,#93b2d4)}
+.office-wall{position:absolute;top:0;left:0;right:0;height:58px;display:flex;align-items:center;justify-content:center;gap:10px;
+  background:linear-gradient(180deg,rgba(10,20,36,.92),rgba(10,20,36,.55));color:#fff;font-weight:800;letter-spacing:.1em;z-index:2}
+[data-theme="light"] .office-wall{background:linear-gradient(180deg,rgba(232,239,248,.95),rgba(232,239,248,.6));color:#0e1626}
+.office-wall b{color:var(--gold-bright)}
+.office-wall .office-front-logo{width:40px;height:40px}
+.office-wall-sub{font-size:.8rem;font-weight:700;opacity:.9;letter-spacing:0}
+.office-seats{min-height:330px}
+.office-table{top:58%;width:min(400px,66%);height:140px;border-radius:70px;border:3px solid #d9b45b;
+  background:radial-gradient(ellipse at 50% 38%,#8a6a35,#5d451f 55%,#3d2c12);color:#ffe9b0;font-size:1.08rem;
+  box-shadow:0 30px 50px rgba(0,0,0,.55),inset 0 0 0 14px rgba(255,233,176,.12)}
+.office-seat{width:104px;z-index:3}
+.office-seat::before{content:"";position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:66px;height:66px;
+  border-radius:16px 16px 20px 20px;border:2px solid rgba(240,212,136,.9);
+  background:linear-gradient(180deg,#3f6396,#1d3557);box-shadow:0 14px 24px rgba(0,0,0,.5);z-index:-1}
+.office-seat .av{width:52px;height:52px;font-size:1.15rem}
+.seat-name{max-width:104px;background:rgba(5,10,20,.72);color:#fff;padding:1px 8px;border-radius:999px}
+.seat-status{background:rgba(5,10,20,.55);color:#dbe7f4;padding:0 7px;border-radius:999px}
+.office-seat.seat-0{top:64px}.office-seat.seat-6,.office-seat.seat-9{top:64px}
+.office-seat.seat-1,.office-seat.seat-5{top:96px}
+@media (max-width:640px){
+  .office-front-floor{min-height:250px}
+  .front-chair{width:50px;height:50px}
+  .empty-card h1{font-size:1.08rem}
+  .empty-card p{display:none}
+  .office-lobby,.office-seats{min-height:272px}
+  .office-table{width:62%;height:104px;font-size:.92rem}
+  .office-seat{width:82px}
+  .office-seat::before{width:54px;height:54px}
+  .office-seat .av{width:44px;height:44px}
+  .seat-name{max-width:82px;font-size:.72rem}
+  .office-wall{height:50px;font-size:.82rem}
+  .office-wall-sub{display:none}
+}
