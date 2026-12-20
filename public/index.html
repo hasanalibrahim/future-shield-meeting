@@ -37,6 +37,11 @@
       <div class="lobby-copy">
         <span class="kicker" data-i18n="hero.kicker">حصريًا لفريق وعملاء The Future Shield</span>
         <h1 data-i18n-html="hero.h1">اجتماعات شركة <span class="gold">The Future Shield</span> — دون حدّ زمني</h1>
+        <p class="hero-office-line" data-i18n="hero.officeLine">مكتب الشركة على الإنترنت — للفريق والعملاء، ادخل باسمك وبريدك واجلس معنا.</p>
+        <div class="office-front" aria-label="مكتب The Future Shield على الإنترنت">
+          <div class="office-front-wall"><img class="office-front-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="54" height="54" onerror="this.style.display='none'" /><span>THE <b>FUTURE SHIELD</b></span></div>
+          <div class="office-front-floor"><div class="office-front-table"><span data-i18n="mtg.officeTable">طاولة الاجتماع</span></div><span class="front-chair fc1"></span><span class="front-chair fc2"></span><span class="front-chair fc3"></span><span class="front-chair fc4"></span><span class="front-chair fc5"></span><span class="front-chair fc6"></span></div>
+        </div>
         <p data-i18n="hero.p">منصة اجتماعات خاصة بشركتك: شارك شاشتك بوضوح كامل، وأشِر بمؤشرك فيرى زميلك مؤشرك باسمه وفي المكان نفسه بالضبط، وتحدّث مع فريقك بالكاميرا والصوت مباشرة. ابدأ اجتماعًا جديدًا باسمك وبريدك الإلكتروني، ويُنشأ الرمز تلقائيًا، أو ادخل برمز أرسله إليك المضيف — دون كلمة مرور ودون تعقيد.</p>
       </div>
 
@@ -619,7 +624,7 @@
     /* FS-LOGO-2026-12-02: the logo lives once, as a 512px WebP data URI on the
        brand logo above; the entry + room logos copy it here so the page stays
        small (~110 KB instead of 1.1 MB). */
-    (function(){var s=document.querySelector(".brand-logo");if(!s||!s.src)return;document.querySelectorAll(".entry-logo,.room-logo,.app-nav-logo,.empty-logo,.waiting-logo").forEach(function(im){im.src=s.src;});})();
+    (function(){var s=document.querySelector(".brand-logo");if(!s||!s.src)return;document.querySelectorAll(".entry-logo,.room-logo,.app-nav-logo,.empty-logo,.waiting-logo,.office-front-logo").forEach(function(im){im.src=s.src;});})();
   </script>
   <script src="brand.js"></script>
   <script src="i18n.js"></script>

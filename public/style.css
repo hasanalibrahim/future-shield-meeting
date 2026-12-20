@@ -1463,3 +1463,40 @@ body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
   .office-table{ width:54%; height:88px; font-size:.82rem; }
   .office-seat{ width:76px; } .seat-name{ max-width:76px; }
 }
+
+/* Office front (landing) + floor/chairs in meeting lobby. Original TFS template;
+   colours come from brand seam variables with TFS defaults. */
+:root{ --office-accent:#d9b45b; --office-floor:#16263f; --office-table:#243a5c; }
+.hero-office-line{ color:var(--ink-soft); font-size:1.02rem; line-height:1.7; max-width:54ch; }
+.office-front{ margin-top:18px; border:1px solid var(--line); border-radius:24px; overflow:hidden; background:linear-gradient(180deg,var(--surface-2),var(--surface)); box-shadow:var(--shadow-2); }
+.office-front-wall{ display:flex; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line-soft); letter-spacing:.12em; }
+.office-front-wall b{ color:var(--gold-bright); }
+.office-front-logo{ width:54px; height:54px; object-fit:contain; }
+.office-front-floor{
+  position:relative; min-height:210px;
+  background:
+    linear-gradient(180deg,transparent 0 58%,rgba(0,0,0,.22) 100%),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.045) 0 1px,transparent 1px 72px),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 44px),
+    linear-gradient(180deg,var(--office-floor),#0a1424);
+}
+[data-theme="light"] .office-front-floor{ background:repeating-linear-gradient(90deg,rgba(20,38,63,.08) 0 1px,transparent 1px 72px),repeating-linear-gradient(0deg,rgba(20,38,63,.06) 0 1px,transparent 1px 44px),linear-gradient(180deg,#dbe7f4,#b9cce2); }
+.office-front-table{
+  position:absolute; left:50%; top:54%; transform:translate(-50%,-50%);
+  width:min(330px,64%); height:112px; border-radius:56px;
+  display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(180deg,var(--office-table),#16263f);
+  border:1px solid rgba(217,180,91,.55); color:#f0d488; font-weight:700;
+  box-shadow:0 24px 44px rgba(0,0,0,.38),inset 0 0 0 12px rgba(255,255,255,.03);
+}
+.front-chair{ position:absolute; width:46px; height:46px; border-radius:14px 14px 18px 18px; background:linear-gradient(180deg,#2b4568,#182a44); border:1px solid rgba(217,180,91,.45); box-shadow:0 12px 22px rgba(0,0,0,.35); }
+.front-chair::after{ content:""; position:absolute; left:8px; right:8px; bottom:-9px; height:10px; border-radius:0 0 10px 10px; background:#101d30; }
+.fc1{ left:50%; top:18px; transform:translateX(-50%); } .fc2{ right:7%; top:38px; } .fc3{ right:5%; bottom:28px; }
+.fc4{ left:50%; bottom:16px; transform:translateX(-50%); } .fc5{ left:5%; bottom:28px; } .fc6{ left:7%; top:38px; }
+/* Meeting lobby floor + chair backs behind presence seats */
+.office-lobby{
+  border-radius:22px; padding:10px 6px;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 1px,transparent 1px 64px),repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 40px),linear-gradient(180deg,rgba(22,38,63,.55),rgba(10,20,36,.25));
+}
+[data-theme="light"] .office-lobby{ background:repeating-linear-gradient(90deg,rgba(20,38,63,.07) 0 1px,transparent 1px 64px),linear-gradient(180deg,rgba(219,231,244,.8),rgba(185,204,226,.45)); }
+.office-seat .av{ box-shadow:0 0 0 7px rgba(36,58,92,.85),0 12px 20px rgba(0,0,0,.35); }

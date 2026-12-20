@@ -28,6 +28,10 @@ window.FS_BRAND = {
   website: 'https://www.thefutureshield.com/',
   domain: 'meeting.thefutureshield.com',
   colors: { gold: '#e3c878', goldBright: '#f0d48a', brand: '#38bdf8' },
+  /* Original office-lobby template seam: a future copy/white-label company
+     changes this one object (office name, welcome line, accent/floor colours)
+     and the logo data URI; no admin panel is built yet. */
+  office: { name: 'The Future Shield Office', welcomeAr: 'مكتب الشركة على الإنترنت', welcomeEn: 'The company office online', accent: '#d9b45b', floor: '#16263f', table: '#243a5c' },
   /* FS-BATCH1: limits — ONE clear constant per company (Hasan, 3 Dec 2026).
    * maxParticipants: 10 — practical Mesh limit for a 7-8 person team +
    * guests. Above ~10, Mesh (everyone connects to everyone) gets heavy

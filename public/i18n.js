@@ -22,6 +22,7 @@
     ar: {
       "brand.sub": "منصة اجتماعات الشركة — Meeting",
       "hero.kicker": "حصريًا لفريق وعملاء The Future Shield",
+      "hero.officeLine": "مكتب الشركة على الإنترنت — للفريق والعملاء، ادخل باسمك وبريدك واجلس معنا.",
       "hero.h1": "اجتماعات شركة <span class=\"gold\">The Future Shield</span> — دون حدّ زمني",
       "hero.p": "منصة اجتماعات خاصة بشركتك: شارك شاشتك بوضوح كامل، وأشِر بمؤشرك فيرى زميلك مؤشرك باسمه وفي المكان نفسه بالضبط، وتحدّث مع فريقك بالكاميرا والصوت مباشرة. ابدأ اجتماعًا جديدًا باسمك وبريدك الإلكتروني، ويُنشأ الرمز تلقائيًا، أو ادخل برمز أرسله إليك المضيف — دون كلمة مرور ودون تعقيد.",
       "how.title": "كيف يعمل؟",
@@ -432,6 +433,7 @@
     en: {
       "brand.sub": "Company meeting platform — Meeting",
       "hero.kicker": "Exclusively for The Future Shield team and clients",
+      "hero.officeLine": "The company office online — for the team and clients. Enter with your name and email and take a seat with us.",
       "hero.h1": "Meetings for <span class=\"gold\">The Future Shield</span> — with no time limit",
       "hero.p": "Your company's private meeting platform: share your screen in full clarity, point with your cursor and your colleague sees it with your name in the exact same spot, and talk with your team by camera and voice, live. Start a new meeting with your name and email and the code is created automatically, or join with a code the host sent you — no password, no complication.",
       "how.title": "How does it work?",
