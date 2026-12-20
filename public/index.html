@@ -12,9 +12,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=20261219-office6">
-  <link rel="stylesheet" href="office-photo.css?v=20261219-office6">
-  <link rel="stylesheet" href="office-map.css?v=20261219-office6">
+  <link rel="stylesheet" href="style.css?v=20261219-office7">
+  <link rel="stylesheet" href="office-photo.css?v=20261219-office7">
+  <link rel="stylesheet" href="office-map.css?v=20261219-office7">
 </head>
 <body data-screen="landing">
 <div class="wrap">
@@ -39,20 +39,14 @@
       <div class="lobby-copy">
         <div class="office-front" aria-label="مكتب The Future Shield على الإنترنت">
           <div class="office-front-wall"><img class="office-front-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="54" height="54" onerror="this.style.display='none'" /><span>THE <b>FUTURE SHIELD</b></span><small data-i18n="hero.officeLine">مكتب الشركة على الإنترنت — للفريق والعملاء</small></div>
-          <div class="office-front-floor"><div class="office-front-table"><span data-i18n="mtg.officeTable">طاولة الاجتماع</span></div><span class="front-chair fc1"></span><span class="front-chair fc2"></span><span class="front-chair fc3"></span><span class="front-chair fc4"></span><span class="front-chair fc5"></span><span class="front-chair fc6"></span></div><div class="office-livebar"><span><span class="live-dot"></span><span data-i18n="mtg.officeLobby">لوبي مكتب الشركة</span></span><span class="office-clock" data-office-clock>--:--</span></div>
+          <div class="office-livebar"><span><span class="live-dot"></span><span data-i18n="mtg.officeLobby">لوبي مكتب الشركة</span></span><span class="office-clock" data-office-clock>--:--</span></div>
         </div>
         <span class="kicker" data-i18n="hero.kicker">حصريًا لفريق وعملاء The Future Shield</span>
         <h1 data-i18n-html="hero.h1">اجتماعات شركة <span class="gold">The Future Shield</span> — دون حدّ زمني</h1>
-        <p class="hero-office-line" data-i18n="hero.officeLine">مكتب الشركة على الإنترنت — للفريق والعملاء، ادخل باسمك وبريدك واجلس معنا.</p>
         <p data-i18n="hero.p">منصة اجتماعات خاصة بشركتك: شارك شاشتك بوضوح كامل، وأشِر بمؤشرك فيرى زميلك مؤشرك باسمه وفي المكان نفسه بالضبط، وتحدّث مع فريقك بالكاميرا والصوت مباشرة. ابدأ اجتماعًا جديدًا باسمك وبريدك الإلكتروني، ويُنشأ الرمز تلقائيًا، أو ادخل برمز أرسله إليك المضيف — دون كلمة مرور ودون تعقيد.</p>
       </div>
 
       <div class="entry-card">
-        <div class="entry-logo-wrap">
-          <img class="entry-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="الشعار الرسمي لـ The Future Shield — درع TFS فضي وأزرق" width="176" height="176" onerror="this.style.display='none'" />
-          <div class="entry-brand">THE <b>FUTURE SHIELD</b></div>
-          <div class="entry-sub">الشعار الرسمي للشركة</div>
-        </div>
         <h2 data-i18n="entry.title">الدخول إلى الاجتماع</h2>
         <p class="hint" data-i18n="entry.hint">سجّل باسمك وبريدك الإلكتروني فقط — ثوانٍ وتدخل. يظهر اسمك داخل الاجتماع وعلى مؤشرك.</p>
         <form id="joinForm" novalidate>
@@ -280,6 +274,7 @@
     <div class="waiting-view hidden" id="waitingView">
       <div class="waiting-card">
         <img class="waiting-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="64" height="64" onerror="this.style.display='none'" />
+        <div class="waiting-status"><span class="live-dot"></span><span data-i18n="wait.reception">الاستقبال — طلبك وصل إلى المضيف</span></div>
         <div class="wait-spin" aria-hidden="true"></div>
         <div class="big" id="waitingTitle" data-i18n="wait.title">بانتظار موافقة المضيف…</div>
         <p id="waitingText" data-i18n="wait.text">أرسلنا طلب دخولك إلى مضيف الغرفة. ابقَ هنا — أول ما يوافق تدخل الاجتماع مباشرة.</p>
@@ -382,8 +377,7 @@
               <div class="office-real-wall" id="officeRealWall"><img class="office-front-logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="شعار The Future Shield" width="46" height="46" onerror="this.style.display='none'" /><span>THE <b>FUTURE SHIELD</b></span><small>لوبي مكتب الشركة</small></div>
               <div id="realSeats" aria-label="المشاركون حول طاولة الاجتماع"><div class="empty-avatars office-seats" id="emptyAvatars" aria-label="المشاركون في المكتب"></div></div>
             </div>
-            <div class="empty-who" id="emptyWho"></div>
-            <div class="code-row"><span class="code"><span data-i18n="mtg.codeLabel">رمز الغرفة:</span> <b id="emptyRoomCode">FS-000000</b></span><button class="copy" id="emptyCopyBtn" type="button" data-i18n="mtg.copyCode">نسخ الرمز</button><button class="copy" id="emptyCopyLinkBtn" type="button" data-i18n="alone.copyLink">نسخ رابط الغرفة</button></div>
+            <div class="code-row"><span class="empty-who" id="emptyWho"></span><span class="code"><span data-i18n="mtg.codeLabel">رمز الغرفة:</span> <b id="emptyRoomCode">FS-000000</b></span><button class="copy" id="emptyCopyBtn" type="button" data-i18n="mtg.copyCode">نسخ الرمز</button><button class="copy" id="emptyCopyLinkBtn" type="button" data-i18n="alone.copyLink">نسخ رابط الغرفة</button></div>
             <div class="actions">
               <button class="pill-btn gold" id="emptyShareBtn" type="button" data-i18n="mtg.emptyShare">شارك شاشتك الآن</button>
               <button class="pill-btn" id="emptyCamBtn" type="button" data-i18n="mtg.emptyCam">شغّل الكاميرا</button>
@@ -654,10 +648,10 @@ if(eb)eb.addEventListener("mouseenter",function(){manual=false;document.body.cla
 new MutationObserver(function(){labels();arm();}).observe(document.body,{attributes:true,attributeFilter:["data-screen"]});
 labels();arm();
 })();</script>
-  <script src="brand.js?v=20261219-office6"></script>
-  <script src="i18n.js?v=20261219-office6"></script>
-  <script src="app.js?v=20261219-office6"></script>
-  <script src="office-map.js?v=20261219-office6"></script>
-  <script src="workspace.js?v=20261219-office6"></script>
+  <script src="brand.js?v=20261219-office7"></script>
+  <script src="i18n.js?v=20261219-office7"></script>
+  <script src="app.js?v=20261219-office7"></script>
+  <script src="office-map.js?v=20261219-office7"></script>
+  <script src="workspace.js?v=20261219-office7"></script>
 </body>
 </html>

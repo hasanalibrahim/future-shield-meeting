@@ -148,3 +148,58 @@
   #realSeats .office-seat, #realSeats .office-seat::before{ animation:none; }
   #realSeats .office-seat{ transition:none; }
 }
+
+/* FS-RECEPTION-CLEAN 2026-12-19 — reception = waiting screen, one flow:
+   landing office -> one entry panel -> reception waiting (same office)
+   -> lobby inside the same photo. No duplicate boxes/labels/buttons. */
+/* landing: precise alignment, one brand on the wall, one entry panel */
+.lobby{ align-items:start; }
+.lobby-copy .kicker{ margin-top:2px; }
+.entry-card > h2{ margin-top:0; }
+.office-livebar{ inset-inline:14px; bottom:14px; }
+/* waiting-for-host = reception in the same office photo */
+.waiting-view{
+  background:#0a1626 var(--office-photo) center 52% / cover no-repeat !important;
+}
+.waiting-view::before{
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(180deg, rgba(5,12,24,.42), rgba(5,12,24,.18) 45%, rgba(5,12,24,.55));
+}
+.waiting-card{
+  position:relative; z-index:1; width:min(440px, calc(100vw - 32px));
+  background:rgba(8,20,42,.72) !important; color:#fff;
+  border:1px solid rgba(217,180,91,.55) !important; border-radius:24px !important;
+  padding:30px 28px !important; backdrop-filter:blur(12px);
+  box-shadow:0 34px 80px rgba(0,0,0,.55);
+  display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center;
+}
+.waiting-logo{ width:58px; height:58px; object-fit:contain; }
+.waiting-status{
+  display:inline-flex; align-items:center; gap:8px;
+  color:#f0d488; font-size:.84rem; font-weight:800;
+  background:rgba(10,20,36,.66); border:1px solid rgba(217,180,91,.5);
+  padding:6px 14px; border-radius:999px;
+}
+.waiting-status .live-dot{
+  width:9px; height:9px; border-radius:50%; background:#4ade80;
+  box-shadow:0 0 10px #4ade80; animation:omapDot 1.8s ease-in-out infinite alternate;
+}
+.waiting-card .big{ font-size:1.32rem; font-weight:800; margin:0; }
+.waiting-card p{ margin:0; color:#dbe7f4; line-height:1.65; }
+.waiting-room{
+  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.2);
+  padding:6px 16px; border-radius:999px; font-weight:700;
+}
+.waiting-room b{ color:#f0d488; letter-spacing:.06em; }
+/* lobby: one bottom bar (who + code + copy), no stacked boxes */
+#stageEmpty .empty-who{
+  position:static; background:none; border:none; padding:0; backdrop-filter:none;
+  font-size:.86rem; font-weight:700; color:#eaf2fb; max-width:none;
+}
+#stageEmpty .empty-who:empty{ display:none; }
+#stageEmpty .empty-self{ display:none !important; }
+@media (max-width:760px){
+  .waiting-card{ padding:24px 20px !important; }
+  #stageEmpty .code-row{ max-width:calc(100vw - 20px); }
+  #stageEmpty .empty-who{ display:block; width:100%; }
+}
