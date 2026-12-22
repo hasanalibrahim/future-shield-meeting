@@ -136,6 +136,11 @@ function normaliseProject(p) {
     createdAt: typeof p.createdAt === 'number' ? p.createdAt : Date.now(),
     createdBy: typeof p.createdBy === 'string' ? p.createdBy.slice(0, 60) : '',
     updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : Date.now(),
+    /* FS-REVIEW: manager marks complete/delivered/archived + summary */
+    status: ['active', 'complete', 'delivered', 'archived'].includes(p.status) ? p.status : 'active',
+    completedAt: typeof p.completedAt === 'number' ? p.completedAt : 0,
+    completedBy: typeof p.completedBy === 'string' ? p.completedBy.slice(0, 60) : '',
+    summary: typeof p.summary === 'string' ? p.summary.slice(0, 8000) : '',
     tasks: Array.isArray(p.tasks) ? p.tasks.filter(t => t && typeof t.title === 'string').map(t => ({
       id: String(t.id || '').slice(0, 64), title: String(t.title).slice(0, 200),
       details: typeof t.details === 'string' ? t.details.slice(0, 1000) : '',
@@ -143,6 +148,44 @@ function normaliseProject(p) {
       status: ['todo', 'doing', 'done'].includes(t.status) ? t.status : 'todo',
       due: typeof t.due === 'string' ? t.due.slice(0, 10) : '',
       createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
+      /* FS-PROJROOM 2026-12-21: per-person task, flexible window, timer */
+      assigneeEmail: typeof t.assigneeEmail === 'string' ? t.assigneeEmail.trim().toLowerCase().slice(0, 120) : '',
+      windowStart: typeof t.windowStart === 'string' ? t.windowStart.slice(0, 16) : '',
+      windowEnd: typeof t.windowEnd === 'string' ? t.windowEnd.slice(0, 16) : '',
+      progress: Math.max(0, Math.min(100, Math.round(Number(t.progress) || 0))),
+      notes: typeof t.notes === 'string' ? t.notes.slice(0, 2000) : '',
+      assignedBy: typeof t.assignedBy === 'string' ? t.assignedBy.slice(0, 60) : '',
+      timerState: ['idle', 'working', 'break', 'done'].includes(t.timerState) ? t.timerState : 'idle',
+      workSec: Math.max(0, Math.round(Number(t.workSec) || 0)),
+      breakSec: Math.max(0, Math.round(Number(t.breakSec) || 0)),
+      segStart: typeof t.segStart === 'number' ? t.segStart : 0,
+      finishedAt: typeof t.finishedAt === 'number' ? t.finishedAt : 0,
+      /* FS-REVIEW 2026-12-21: submit (ثبتها) + manager review, structured
+         for a future tasks-system link (stable ids/emails/timestamps). */
+      submission: (t.submission && typeof t.submission === 'object') ? {
+        status: ['submitted', 'approved', 'changes-requested'].includes(t.submission.status) ? t.submission.status : 'submitted',
+        submittedAt: typeof t.submission.submittedAt === 'number' ? t.submission.submittedAt : 0,
+        by: String(t.submission.by || '').slice(0, 60),
+        byEmail: String(t.submission.byEmail || '').trim().toLowerCase().slice(0, 120),
+        workSec: Math.max(0, Math.round(Number(t.submission.workSec) || 0)),
+        breakSec: Math.max(0, Math.round(Number(t.submission.breakSec) || 0)),
+        progress: Math.max(0, Math.min(100, Math.round(Number(t.submission.progress) || 0))),
+        notes: String(t.submission.notes || '').slice(0, 4000),
+        files: Array.isArray(t.submission.files) ? t.submission.files.slice(0, 20).map(f => ({
+          id: String((f && f.id) || '').slice(0, 64), name: String((f && f.name) || '').slice(0, 200) })) : [],
+        links: Array.isArray(t.submission.links) ? t.submission.links
+          .filter(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim())).slice(0, 20)
+          .map(u => String(u).slice(0, 2000)) : [],
+        review: (t.submission.review && typeof t.submission.review === 'object') ? {
+          decision: ['approved', 'changes-requested'].includes(t.submission.review.decision) ? t.submission.review.decision : '',
+          note: String(t.submission.review.note || '').slice(0, 2000),
+          accuracy: Math.max(0, Math.min(5, Math.round(Number(t.submission.review.accuracy) || 0))),
+          quality: Math.max(0, Math.min(5, Math.round(Number(t.submission.review.quality) || 0))),
+          by: String(t.submission.review.by || '').slice(0, 60),
+          byEmail: String(t.submission.review.byEmail || '').trim().toLowerCase().slice(0, 120),
+          at: typeof t.submission.review.at === 'number' ? t.submission.review.at : 0,
+        } : null,
+      } : null,
     })) : [],
     notes: Array.isArray(p.notes) ? p.notes.filter(n => n && typeof n.text === 'string').map(n => ({
       id: String(n.id || '').slice(0, 64), text: String(n.text).slice(0, 4000),
@@ -185,6 +228,30 @@ function normaliseProject(p) {
       canShare: p.permissions.canShare !== false,
       canManage: p.permissions.canManage !== false,
     } : { canStart: true, canShare: true, canManage: true },
+    /* FS-PROJROOM 2026-12-21: project workspace room data */
+    announcements: Array.isArray(p.announcements) ? p.announcements.filter(a => a && typeof a.text === 'string').slice(-100).map(a => ({
+      id: String(a.id || '').slice(0, 64), text: String(a.text).slice(0, 2000),
+      author: String(a.author || '').slice(0, 60),
+      authorEmail: String(a.authorEmail || '').trim().toLowerCase().slice(0, 120),
+      createdAt: typeof a.createdAt === 'number' ? a.createdAt : Date.now(),
+    })) : [],
+    activity: Array.isArray(p.activity) ? p.activity.filter(a => a && typeof a.kind === 'string').slice(-300).map(a => ({
+      id: String(a.id || '').slice(0, 64), kind: String(a.kind).slice(0, 32),
+      text: String(a.text || '').slice(0, 300), by: String(a.by || '').slice(0, 60),
+      byEmail: String(a.byEmail || '').trim().toLowerCase().slice(0, 120),
+      at: typeof a.at === 'number' ? a.at : Date.now(),
+    })) : [],
+    workSessions: Array.isArray(p.workSessions) ? p.workSessions.filter(w => w && typeof w.email === 'string').slice(-500).map(w => ({
+      id: String(w.id || '').slice(0, 64),
+      email: String(w.email).trim().toLowerCase().slice(0, 120),
+      name: String(w.name || '').slice(0, 60),
+      state: ['working', 'break', 'done'].includes(w.state) ? w.state : 'done',
+      startedAt: typeof w.startedAt === 'number' ? w.startedAt : Date.now(),
+      endedAt: typeof w.endedAt === 'number' ? w.endedAt : 0,
+      workSec: Math.max(0, Math.round(Number(w.workSec) || 0)),
+      breakSec: Math.max(0, Math.round(Number(w.breakSec) || 0)),
+      segStart: typeof w.segStart === 'number' ? w.segStart : 0,
+    })) : [],
     files: Array.isArray(p.files) ? p.files.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string').map(f => ({
       id: String(f.id).slice(0, 64), name: String(f.name).slice(0, 200),
       size: typeof f.size === 'number' ? f.size : 0,
@@ -266,6 +333,13 @@ function redactWorkspace(ws, email) {
   const sysMgr = isSystemManager(ws, email);
   out.projects.forEach(proj => {
     if (sysMgr || isProjectManager(proj, email)) return;
+    /* FS-REVIEW: summary + others' review details are manager-only.
+       The assignee still sees their own decision/note. */
+    proj.summary = '';
+    (proj.tasks || []).forEach(t => {
+      if (t.submission && t.submission.review && t.assigneeEmail !== email)
+        t.submission.review = null;
+    });
     const keep = new Set();
     (proj.meetings || []).forEach(m => {
       if (m.recording && (m.recording.fileId || m.recording.url)) {
@@ -300,6 +374,13 @@ function guardWorkspaceSave(existing, incoming, email) {
         incoming.accounts.push(a);
     });
   }
+  /* FS-PROJROOM: only system manager adds a NEW project (once a manager
+     exists); the built-in system project is always allowed. */
+  const hasManager = (existing.accounts || []).some(a => a.role === 'owner' || a.role === 'manager');
+  if (!sysMgr && hasManager) {
+    const exIds = new Set((existing.projects || []).map(p => p.id));
+    incoming.projects = (incoming.projects || []).filter(p => exIds.has(p.id) || p.system === true || p.id === 'general');
+  }
   const inById = {};
   (incoming.projects || []).forEach(p => { inById[p.id] = p; });
   (existing.projects || []).forEach(ex => {
@@ -316,6 +397,31 @@ function guardWorkspaceSave(existing, incoming, email) {
       return;
     }
     inc.members = ex.members; inc.permissions = ex.permissions;
+    /* FS-PROJROOM: details + announcements are manager/responsible only;
+       a member save restores them, and cannot reassign others' tasks. */
+    inc.name = ex.name; inc.description = ex.description; inc.color = ex.color;
+    inc.announcements = ex.announcements || [];
+    inc.status = ex.status; inc.completedAt = ex.completedAt;
+    inc.completedBy = ex.completedBy; inc.summary = ex.summary;
+    (inc.tasks || []).forEach(t => {
+      const old = (ex.tasks || []).find(x => x.id === t.id);
+      if (old && old.submission && t.submission &&
+          t.submission.status === 'approved' && old.submission.status !== 'approved')
+        t.submission = old.submission;
+      if (old && old.submission && old.submission.review && t.submission && !t.submission.review)
+        t.submission.review = old.submission.review;
+    });
+    const exTasks = {}; (ex.tasks || []).forEach(t => { exTasks[t.id] = t; });
+    inc.tasks = (inc.tasks || []).filter(t => {
+      const old = exTasks[t.id];
+      if (old) { t.assignee = old.assignee; t.assigneeEmail = old.assigneeEmail;
+        t.windowStart = old.windowStart; t.windowEnd = old.windowEnd; t.assignedBy = old.assignedBy; return true; }
+      return !t.assigneeEmail || String(t.assigneeEmail).toLowerCase() === email;
+    });
+    (ex.tasks || []).forEach(t => { if (!inc.tasks.some(x => x.id === t.id)) inc.tasks.push(t); });
+    /* Others' work sessions survive a member's stale save. */
+    const incSess = new Set((inc.workSessions || []).map(w => w.id));
+    (ex.workSessions || []).forEach(w => { if (!incSess.has(w.id)) { inc.workSessions = inc.workSessions || []; inc.workSessions.push(w); } });
     const exRecFiles = (ex.files || []).filter(f => recordingIds(ex).has(f.id));
     const incIds = new Set((inc.files || []).map(f => f.id));
     exRecFiles.forEach(f => { if (!incIds.has(f.id)) inc.files.push(f); });
@@ -326,6 +432,28 @@ function guardWorkspaceSave(existing, incoming, email) {
     });
   });
   return incoming;
+}
+/* ---------- FS-PROJROOM 2026-12-21: project workspace room ---------- */
+const projPresence = new Map(); /* projectId -> Map(email -> {name,email,status,at}) */
+function presenceListFor(projectId) {
+  const m = projPresence.get(projectId); if (!m) return [];
+  const cut = Date.now() - 45000, out = [];
+  for (const [k, v] of m) { if (v.at < cut) m.delete(k); else out.push(v); }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+function logActivity(proj, kind, text, name, email) {
+  proj.activity = proj.activity || [];
+  proj.activity.push({ id: 'act' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
+    kind, text: String(text || '').slice(0, 300), by: String(name || '').slice(0, 60),
+    byEmail: String(email || '').toLowerCase(), at: Date.now() });
+  if (proj.activity.length > 300) proj.activity = proj.activity.slice(-300);
+}
+function closeSegment(obj, now) {
+  if (!obj.segStart) return;
+  const sec = Math.max(0, Math.round((now - obj.segStart) / 1000));
+  if (obj.state === 'break' || obj.timerState === 'break') obj.breakSec = (obj.breakSec || 0) + sec;
+  else obj.workSec = (obj.workSec || 0) + sec;
+  obj.segStart = 0;
 }
 function safeFileName(name) {
   let n = String(name || 'file').replace(/[\\/\0-\x1f\x7f]/g, '').replace(/\.\./g, '.').trim();
@@ -494,6 +622,182 @@ const httpServer = http.createServer(async (req, res) => {
       const guarded = guardWorkspaceSave(loadWorkspace(), ws, email);
       const saved = saveWorkspace(guarded);
       return sendJson(res, 200, { ok: true, workspace: redactWorkspace(saved, email) });
+    }
+    /* FS-PROJROOM: presence heartbeat + work/task/announcement actions.
+       Server-authoritative timers; manager gate for announcements,
+       assigning tasks to others, and editing project details. */
+    /* FS-REVIEW: private Manager Review data — manager/responsible only.
+       Structured export shape for a future tasks-system link. */
+    const reviewRoute = url.pathname.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,64})\/review$/);
+    if (reviewRoute && req.method === 'GET') {
+      const ws = loadWorkspace();
+      const proj = ws.projects.find(x => x.id === reviewRoute[1]);
+      if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+      const email = reqEmail(req, url);
+      if (!isSystemManager(ws, email) && !isProjectManager(proj, email))
+        return sendJson(res, 403, { ok: false, error: 'قسم مراجعة المدير خاص بالمدير والمسؤول فقط.' });
+      const perPerson = {};
+      (proj.workSessions || []).forEach(w => {
+        const k = w.email;
+        perPerson[k] = perPerson[k] || { email: k, name: w.name, workSec: 0, breakSec: 0, sessions: 0 };
+        perPerson[k].workSec += w.workSec || 0; perPerson[k].breakSec += w.breakSec || 0; perPerson[k].sessions++;
+      });
+      return sendJson(res, 200, { ok: true, review: {
+        schema: 'future-shield-project-review/v1', exportedAt: Date.now(),
+        project: { id: proj.id, name: proj.name, status: proj.status || 'active',
+          completedAt: proj.completedAt || 0, completedBy: proj.completedBy || '', summary: proj.summary || '' },
+        tasks: (proj.tasks || []).map(t => ({ id: t.id, title: t.title,
+          assignee: t.assignee, assigneeEmail: t.assigneeEmail, status: t.status,
+          progress: t.progress || 0, workSec: t.workSec || 0, breakSec: t.breakSec || 0,
+          windowStart: t.windowStart || '', windowEnd: t.windowEnd || '',
+          submission: t.submission || null })),
+        perPerson: Object.values(perPerson),
+        activity: proj.activity || [],
+      } });
+    }
+    const projRoute = url.pathname.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,64})\/(presence|action)$/);
+    if (projRoute && req.method === 'POST') {
+      const projectId = projRoute[1];
+      let body;
+      try { body = await readBody(req, 256 * 1024); } catch (e) {
+        return sendJson(res, 413, { ok: false, error: 'الطلب كبير جدًا.' });
+      }
+      let b; try { b = JSON.parse(body.toString('utf-8')); } catch (e) {
+        return sendJson(res, 400, { ok: false, error: 'بيانات غير صالحة.' });
+      }
+      const email = (reqEmail(req, url) || String(b.email || '').trim().toLowerCase()).slice(0, 120);
+      const name = String(b.name || 'عضو الفريق').slice(0, 60);
+      if (!email) return sendJson(res, 400, { ok: false, error: 'سجّل دخولك بالاسم والبريد أولًا.' });
+      if (projRoute[2] === 'presence') {
+        const status = ['working', 'break', 'meeting', 'here'].includes(b.status) ? b.status : 'here';
+        if (!projPresence.has(projectId)) projPresence.set(projectId, new Map());
+        if (b.leave) projPresence.get(projectId).delete(email);
+        else projPresence.get(projectId).set(email, { name, email, status, at: Date.now() });
+        return sendJson(res, 200, { ok: true, presence: presenceListFor(projectId) });
+      }
+      const ws = loadWorkspace();
+      const proj = ws.projects.find(x => x.id === projectId);
+      if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+      const mgr = isSystemManager(ws, email) || isProjectManager(proj, email);
+      const now = Date.now(), act = String(b.action || '');
+      const openSess = () => (proj.workSessions || []).find(w => w.email === email && w.state !== 'done');
+      if (act === 'work-start') {
+        if (openSess()) return sendJson(res, 409, { ok: false, error: 'عندك جلسة عمل مفتوحة أصلًا في هذا المشروع.' });
+        proj.workSessions = proj.workSessions || [];
+        proj.workSessions.push({ id: 'ws' + now.toString(36) + crypto.randomBytes(3).toString('hex'),
+          email, name, state: 'working', startedAt: now, endedAt: 0, workSec: 0, breakSec: 0, segStart: now });
+        logActivity(proj, 'work-started', 'بدأ العمل', name, email);
+      } else if (act === 'work-break' || act === 'work-resume' || act === 'work-finish') {
+        const sess = openSess();
+        if (!sess) return sendJson(res, 409, { ok: false, error: 'لا توجد جلسة عمل مفتوحة — ابدأ العمل أولًا.' });
+        closeSegment(sess, now);
+        if (act === 'work-break') { sess.state = 'break'; sess.segStart = now; logActivity(proj, 'work-break', 'استراحة', name, email); }
+        else if (act === 'work-resume') { sess.state = 'working'; sess.segStart = now; logActivity(proj, 'work-resumed', 'رجع للعمل', name, email); }
+        else { sess.state = 'done'; sess.endedAt = now; logActivity(proj, 'work-finished', 'أنهى العمل (' + Math.round(sess.workSec / 60) + ' دقيقة عمل)', name, email); }
+      } else if (act === 'announce') {
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'الإعلانات والتحديثات للمدير والمسؤول فقط.' });
+        const text = String(b.text || '').trim().slice(0, 2000);
+        if (!text) return sendJson(res, 400, { ok: false, error: 'اكتب نص الإعلان.' });
+        proj.announcements = proj.announcements || [];
+        proj.announcements.push({ id: 'ann' + now.toString(36) + crypto.randomBytes(3).toString('hex'),
+          text, author: name, authorEmail: email, createdAt: now });
+        logActivity(proj, 'announcement', text.slice(0, 120), name, email);
+      } else if (act === 'edit-details') {
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'تعديل تفاصيل المشروع للمدير والمسؤول فقط.' });
+        if (typeof b.name === 'string' && b.name.trim().length >= 2) proj.name = b.name.trim().slice(0, 120);
+        if (typeof b.description === 'string') proj.description = b.description.slice(0, 500);
+        logActivity(proj, 'details', 'عدّل تفاصيل المشروع', name, email);
+      } else if (act === 'task-assign') {
+        const toEmail = String(b.assigneeEmail || '').trim().toLowerCase().slice(0, 120);
+        if (toEmail && toEmail !== email && !mgr)
+          return sendJson(res, 403, { ok: false, error: 'إسناد مهمة لشخص آخر للمدير والمسؤول فقط.' });
+        const title = String(b.title || '').trim().slice(0, 200);
+        if (title.length < 2) return sendJson(res, 400, { ok: false, error: 'اكتب عنوان المهمة.' });
+        proj.tasks = proj.tasks || [];
+        proj.tasks.push({ id: 'tsk_' + now.toString(36) + crypto.randomBytes(3).toString('hex'),
+          title, details: String(b.details || '').slice(0, 1000),
+          assignee: String(b.assignee || '').slice(0, 60), assigneeEmail: toEmail || email,
+          status: 'todo', due: String(b.windowEnd || '').slice(0, 10), createdAt: now,
+          windowStart: String(b.windowStart || '').slice(0, 16),
+          windowEnd: String(b.windowEnd || '').slice(0, 16),
+          progress: 0, notes: '', assignedBy: name,
+          timerState: 'idle', workSec: 0, breakSec: 0, segStart: 0, finishedAt: 0 });
+        logActivity(proj, 'task-assigned', 'مهمة: ' + title + (b.assignee ? ' ← ' + String(b.assignee).slice(0, 60) : ''), name, email);
+      } else if (act.startsWith('task-') && act !== 'task-submit' && act !== 'task-review') {
+        const t = (proj.tasks || []).find(x => x.id === String(b.taskId || ''));
+        if (!t) return sendJson(res, 404, { ok: false, error: 'المهمة غير موجودة.' });
+        const mine = !t.assigneeEmail || t.assigneeEmail === email;
+        if (!mine && !mgr) return sendJson(res, 403, { ok: false, error: 'هذه المهمة مسندة لشخص آخر.' });
+        if (act === 'task-start' || act === 'task-resume') {
+          if (t.timerState === 'working') return sendJson(res, 409, { ok: false, error: 'مؤقّت المهمة يعمل أصلًا.' });
+          closeSegment(t, now); t.timerState = 'working'; t.segStart = now; t.status = 'doing';
+          logActivity(proj, 'task-started', 'بدأ مهمة: ' + t.title, name, email);
+        } else if (act === 'task-break') {
+          closeSegment(t, now); t.timerState = 'break'; t.segStart = now;
+          logActivity(proj, 'task-break', 'استراحة من مهمة: ' + t.title, name, email);
+        } else if (act === 'task-finish') {
+          closeSegment(t, now); t.timerState = 'done'; t.finishedAt = now;
+          t.progress = Math.max(0, Math.min(100, Math.round(Number(b.progress == null ? 100 : b.progress) || 0)));
+          if (t.progress >= 100) t.status = 'done';
+          if (typeof b.notes === 'string') t.notes = b.notes.slice(0, 2000);
+          logActivity(proj, 'task-finished', 'أنهى مهمة: ' + t.title + ' (' + t.progress + '٪)', name, email);
+        } else if (act === 'task-progress') {
+          t.progress = Math.max(0, Math.min(100, Math.round(Number(b.progress) || 0)));
+          if (typeof b.notes === 'string') t.notes = b.notes.slice(0, 2000);
+          if (['todo', 'doing', 'done'].includes(b.status)) t.status = b.status;
+          if (t.progress >= 100) t.status = 'done';
+          logActivity(proj, 'task-progress', 'تقدّم مهمة: ' + t.title + ' (' + t.progress + '٪)', name, email);
+        } else return sendJson(res, 400, { ok: false, error: 'إجراء غير معروف.' });
+      } else if (act === 'task-submit') {
+        const t = (proj.tasks || []).find(x => x.id === String(b.taskId || ''));
+        if (!t) return sendJson(res, 404, { ok: false, error: 'المهمة غير موجودة.' });
+        if (t.assigneeEmail && t.assigneeEmail !== email && !mgr)
+          return sendJson(res, 403, { ok: false, error: 'هذه المهمة مسندة لشخص آخر.' });
+        closeSegment(t, now);
+        if (t.timerState === 'working' || t.timerState === 'break') t.timerState = 'done';
+        t.progress = Math.max(0, Math.min(100, Math.round(Number(b.progress == null ? t.progress : b.progress) || 0)));
+        if (typeof b.notes === 'string' && b.notes.trim()) t.notes = b.notes.slice(0, 2000);
+        const fileIds = Array.isArray(b.fileIds) ? b.fileIds.slice(0, 20) : [];
+        const rids = recordingIds(proj);
+        const files = (proj.files || []).filter(f => fileIds.includes(f.id) && !rids.has(f.id))
+          .map(f => ({ id: f.id, name: f.name }));
+        const links = Array.isArray(b.links) ? b.links.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim())).slice(0, 20) : [];
+        t.submission = { status: 'submitted', submittedAt: now, by: name, byEmail: email,
+          workSec: t.workSec || 0, breakSec: t.breakSec || 0, progress: t.progress,
+          notes: String(b.submitNotes || t.notes || '').slice(0, 4000), files, links, review: null };
+        t.status = t.progress >= 100 ? 'done' : 'doing';
+        logActivity(proj, 'task-submitted', 'ثبّت مهمة للمراجعة: ' + t.title + ' (' + t.progress + '٪، ' + Math.round((t.workSec || 0) / 60) + ' دقيقة)', name, email);
+      } else if (act === 'task-review') {
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'مراجعة المهام للمدير والمسؤول فقط.' });
+        const t = (proj.tasks || []).find(x => x.id === String(b.taskId || ''));
+        if (!t || !t.submission) return sendJson(res, 404, { ok: false, error: 'لا توجد مهمة مثبّتة للمراجعة.' });
+        const decision = b.decision === 'approved' ? 'approved' : b.decision === 'changes-requested' ? 'changes-requested' : '';
+        if (!decision) return sendJson(res, 400, { ok: false, error: 'اختر اعتماد أو طلب تعديل.' });
+        t.submission.status = decision;
+        t.submission.review = { decision, note: String(b.note || '').slice(0, 2000),
+          accuracy: Math.max(0, Math.min(5, Math.round(Number(b.accuracy) || 0))),
+          quality: Math.max(0, Math.min(5, Math.round(Number(b.quality) || 0))),
+          by: name, byEmail: email, at: now };
+        if (decision === 'approved') { t.status = 'done'; t.progress = 100; t.timerState = 'done'; }
+        else { t.status = 'doing'; t.timerState = 'idle'; t.segStart = 0; }
+        logActivity(proj, 'task-reviewed', (decision === 'approved' ? 'اعتمد مهمة: ' : 'طلب تعديل مهمة: ') + t.title, name, email);
+      } else if (act === 'project-complete') {
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'إكمال/تسليم/أرشفة المشروع للمدير والمسؤول فقط.' });
+        const st = ['complete', 'delivered', 'archived', 'active'].includes(b.status) ? b.status : '';
+        if (!st) return sendJson(res, 400, { ok: false, error: 'اختر حالة المشروع.' });
+        proj.status = st;
+        proj.completedAt = st === 'active' ? 0 : now;
+        proj.completedBy = st === 'active' ? '' : name;
+        if (typeof b.summary === 'string') proj.summary = b.summary.slice(0, 8000);
+        logActivity(proj, 'project-status', 'حالة المشروع: ' + st, name, email);
+      } else if (act === 'log') {
+        const kind = ['file', 'meeting', 'update'].includes(b.kind) ? b.kind : 'update';
+        logActivity(proj, kind, String(b.text || '').slice(0, 300), name, email);
+      } else return sendJson(res, 400, { ok: false, error: 'إجراء غير معروف.' });
+      proj.updatedAt = now;
+      const saved = saveWorkspace(ws);
+      const out = redactWorkspace(saved, email).projects.find(x => x.id === projectId);
+      return sendJson(res, 200, { ok: true, project: out, presence: presenceListFor(projectId) });
     }
     if (url.pathname === '/api/files' && req.method === 'POST') {
       const ct = req.headers['content-type'] || '';

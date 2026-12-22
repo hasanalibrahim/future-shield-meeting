@@ -161,7 +161,9 @@
     var p = openProject(); if (!p) { box.innerHTML = ""; return; }
     if (!Array.isArray(p.members)) p.members = [];
     var cnt = $("wsTabMembersCount"); if (cnt) cnt.textContent = p.members.length;
-    var mgr = isManager();
+    var _em = String(identity().email || "").toLowerCase();
+    var mgr = isManager() || (p.members || []).some(function(m){
+      return String(m.email || "").toLowerCase() === _em && (m.role === "owner" || m.role === "manager"); });
     var perm = p.permissions || {};
     var rows = p.members.map(function(m, i){
       return '<div class="adm-member"><span class="avatar" style="background:' + esc(m.color || COLORS[0]) + '">' + esc((m.name || "?").charAt(0)) + "</span>" +

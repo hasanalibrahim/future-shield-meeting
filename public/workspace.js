@@ -747,6 +747,11 @@
           if (!out.r.ok || !out.j || !out.j.ok || !out.j.file) throw new Error(out.r.status === 413 ? wsTf("ws.uploadTooBig", "«{name}» أكبر من الحد المسموح.", { name: file.name }) : wsTf("ws.uploadFail", "تعذر رفع «{name}». حاول مرة ثانية.", { name: file.name }));
           var meta = out.j.file;
           if (!project.files.some(function(x){ return x.id === meta.id; })) project.files.push(meta);
+          /* FS-PROJROOM: file activity in the project room log */
+          try { fetch("/api/projects/" + encodeURIComponent(project.id) + "/action", { method: "POST",
+            headers: { "Content-Type": "application/json", "x-tfs-email": identity().email || "" },
+            body: JSON.stringify({ action: "log", kind: "file", text: "أرفق ملفًا: " + meta.name,
+              email: identity().email || "", name: identity().name }) }).catch(function(){}); } catch (e) {}
           touchProject(project);
           okCount++;
           /* Broadcast to the room (if this file belongs to the live meeting's
