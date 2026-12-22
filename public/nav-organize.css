@@ -1,0 +1,36 @@
+/* FS-NAVORG 2026-12-21 — clear places, breadcrumb, organised project tabs */
+.app-nav-links .app-nav-btn.active{background:var(--gold,#c9a227);color:#141414;font-weight:700}
+body[data-dash="meeting"] #wsSection{display:none!important}
+body[data-dash="projects"] .meeting-entry{display:none!important}
+body[data-screen="project"] .meeting-entry{display:none!important}
+.fsm-crumb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px;padding:8px 14px;border:1px solid var(--line,#333);border-radius:12px;font-size:.95rem;opacity:.95}
+.fsm-crumb-here{opacity:.75}
+.fsm-crumb-sep{opacity:.5}
+.fsm-crumb-now{color:var(--gold-bright,#e6c65c)}
+.meeting-entry{border:1px solid var(--line,#333);border-radius:16px;padding:18px;margin:14px 0}
+.ws-proj-head{align-items:flex-start;gap:14px;flex-wrap:wrap}
+.ws-proj-head .row{display:flex;gap:10px;flex-wrap:wrap}
+.fsm-work-btn{font-weight:700}
+.fsm-proj-chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 2px}
+.fsm-chip{border:1px solid var(--line,#333);border-radius:999px;padding:4px 12px;font-size:.88rem}
+.ws-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 10px}
+.ws-tabs .tab-btn{border-radius:999px;padding:9px 16px;font-size:.98rem}
+.ws-tabs .tab-btn.active{background:var(--gold,#c9a227);color:#141414;font-weight:700}
+.ws-tab-panel .pr-card{margin:0 0 14px}
+.fsm-secondary{border:1px solid var(--line,#333);border-radius:14px;padding:10px 14px;margin:0 0 14px}
+.fsm-secondary>summary{cursor:pointer;font-weight:700;padding:4px 0}
+.fsm-secondary .ws-tab-panel{display:block!important;margin-top:10px}
+.fsm-kind{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fsm-kind-proj{border:1px solid var(--gold,#c9a227);border-radius:999px;padding:4px 12px;font-weight:600;white-space:nowrap}
+.fsm-kind-solo{border:1px solid var(--line,#333);border-radius:999px;padding:4px 12px;opacity:.9;white-space:nowrap}
+.fsm-kind-btn{font-weight:700;white-space:nowrap}
+@media (max-width:760px){
+  .app-nav{flex-wrap:wrap;gap:8px}
+  .app-nav-links{order:3;width:100%;display:flex;gap:6px}
+  .app-nav-links .app-nav-btn{flex:1;padding:10px 6px;font-size:.92rem}
+  .fsm-crumb{font-size:.88rem;padding:7px 10px}
+  .ws-tabs .tab-btn{padding:8px 12px;font-size:.9rem}
+  .ws-proj-head .row{width:100%}
+  .ws-proj-head .row .pill-btn{flex:1}
+  .fsm-kind-proj,.fsm-kind-solo{font-size:.82rem;padding:3px 9px}
+}

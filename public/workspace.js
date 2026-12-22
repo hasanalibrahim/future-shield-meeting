@@ -116,7 +116,7 @@
   var serverOnline = false;
   var serverSaveT = null;
   var openProjectId = "";
-  var currentTab = "files";
+  var currentTab = "overview";
   var taskFilter = "all";
   var lobbyQuery = "";
   var lobbyFilter = "all"; // all | recent (updated in the last 30 days)
@@ -453,7 +453,7 @@
     projQuery = "";
     var q = $("wsProjSearch"); if (q) q.value = "";
     taskFilter = "all";
-    currentTab = "files";
+    currentTab = "overview";
     editingNoteId = "";
     enterWorkspace();
     if (window.FSM && window.FSM.setScreen){ window.FSM.setScreen("project"); }
@@ -481,7 +481,7 @@
     document.querySelectorAll(".ws-tabs .tab-btn").forEach(function(b){
       b.classList.toggle("active", b.getAttribute("data-tab") === currentTab);
     });
-    ["files", "tasks", "notes", "links", "meetings", "members"].forEach(function(t){
+    ["overview","mytasks","files", "tasks", "notes", "links", "meetings", "members","review"].forEach(function(t){
       var panel = $("wsTab-" + t);
       if (panel) panel.classList.toggle("hidden", t !== currentTab);
     });
@@ -889,7 +889,8 @@
     saveAll: saveAll,
     renderProjects: renderProjects,
     renderProjectView: renderProjectView,
-    startMeetingFromProject: startMeetingFromProject
+    startMeetingFromProject: startMeetingFromProject,
+    setCurrentTab: function(t){ currentTab = t; }
   };
   window.__fsmHooks = {
     "room-enter": onRoomEnter,
