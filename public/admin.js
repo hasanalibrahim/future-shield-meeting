@@ -32,7 +32,8 @@
     for (var i = 0; i < accts.length; i++) if ((accts[i].email || "").toLowerCase() === idn.email.toLowerCase()) return accts[i];
     return null;
   }
-  function myRole(){ var a = myAccount(); return a ? (a.role || "member") : "member"; }
+  function myRole(){ var au = window.__fsmAuthUser; if (au) return au.role || "member";
+    var a = myAccount(); return a ? (a.role || "member") : "member"; }
   function isManager(){ var r = myRole(); return r === "owner" || r === "manager"; }
   /* FS-REC-PRIVACY: recordings only for owner/system manager, project
      manager, or the responsible recorder. Member sees the meeting only. */
@@ -49,6 +50,7 @@
   /* ---------- saved account: upsert on entry, first account = owner ---------- */
   var upsertedFor = "";
   function upsertAccount(){
+    if (window.__fsmAuthUser) return; /* FS-AUTH: server syncs account+role */
     var idn = identity(); if (!idn.name || !idn.email) return;
     if (upsertedFor === idn.email.toLowerCase()) return;
     var d = data(); if (!Array.isArray(d.accounts)) d.accounts = [];

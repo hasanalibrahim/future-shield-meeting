@@ -262,6 +262,8 @@
     return null;
   }
   function ensureGeneralProject(){
+    var au = window.__fsmAuthUser;
+    if (au && au.role !== "owner" && au.role !== "manager") return null; /* FS-AUTH: general/recordings manager-only */
     var g = getProject(GENERAL_ID);
     if (g) return g;
     g = { id: GENERAL_ID, name: "ملفات الاجتماعات", description: "ملفات اجتماعات بدون مشروع محدد — تُحفظ هنا حتى لا تضيع.", color: "gold", system: true,

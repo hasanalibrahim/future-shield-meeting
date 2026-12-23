@@ -93,6 +93,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const WORKSPACE_FILE = path.join(DATA_DIR, 'workspace.json');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const AUTH_FILE = path.join(DATA_DIR, 'auth.json'); /* FS-AUTH 2026-12-22: accounts+sessions (hashed pw). NOTE: Railway FS ephemeral until private DB linked — accounts may vanish on redeploy; shape is DB-ready. */
 try { fs.mkdirSync(UPLOADS_DIR, { recursive: true }); } catch (e) {}
 /* Limits (Hasan, 3 Dec 2026 — enforced on server AND client):
  * 10 MB per file, 50 MB per project, 20 files per project (Phase 1). */
@@ -306,6 +307,73 @@ function isProjectManager(proj, email) {
   return (proj.members || []).some(m => String(m.email || '').toLowerCase() === email &&
     (m.role === 'owner' || m.role === 'manager'));
 }
+
+/* ---------- FS-AUTH 2026-12-22: real login for workspace/settings ----------
+   Guest meeting stays name+email only. Workspace/projects/files/recordings
+   require a session (cookie fs_session or Bearer token). Passwords scrypt-
+   hashed with per-user salt; session tokens stored hashed. First account
+   (only when none exist) = owner/manager bootstrap. Manager creates member
+   accounts with role manager/member. */
+function loadAuth(){ try{ const a=JSON.parse(fs.readFileSync(AUTH_FILE,'utf-8'));
+  return { users:Array.isArray(a.users)?a.users:[], sessions:Array.isArray(a.sessions)?a.sessions:[] }; }
+  catch(e){ return { users:[], sessions:[] }; } }
+function saveAuth(a){ const tmp=AUTH_FILE+'.tmp-'+process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(a), 'utf-8'); fs.renameSync(tmp, AUTH_FILE); }
+function hashPw(pw, salt){ return crypto.scryptSync(String(pw), salt, 64).toString('hex'); }
+function publicUser(u){ return u?{ id:u.id, name:u.name, email:u.email, role:u.role,
+  roleLabel:(u.role==='owner'||u.role==='manager')?'المدير':'عضو', createdAt:u.createdAt }:null; }
+function isMgrRole(r){ return r==='owner'||r==='manager'; }
+function createSession(auth, user){
+  const token=crypto.randomBytes(32).toString('hex');
+  auth.sessions=auth.sessions.filter(x=>x.exp>Date.now());
+  auth.sessions.push({ th:crypto.createHash('sha256').update(token).digest('hex'),
+    email:user.email, exp:Date.now()+30*24*3600*1000 });
+  saveAuth(auth); return token;
+}
+function sessionCookie(req, token, clear){
+  const https=(req.headers['x-forwarded-proto']||'').includes('https');
+  return 'fs_session='+(clear?'':token)+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+(clear?0:30*24*3600)+(https?'; Secure':'');
+}
+function authUser(req){
+  let token='';
+  const h=String((req.headers&&req.headers.authorization)||'');
+  if(h.startsWith('Bearer ')) token=h.slice(7).trim();
+  if(!token){ const c=String((req.headers&&req.headers.cookie)||'');
+    const m=c.match(/(?:^|;\s*)fs_session=([A-Za-z0-9]+)/); if(m) token=m[1]; }
+  if(!token) return null;
+  const th=crypto.createHash('sha256').update(token).digest('hex');
+  const auth=loadAuth();
+  const sess=auth.sessions.find(x=>x.th===th && x.exp>Date.now());
+  if(!sess) return null;
+  return auth.users.find(u=>u.email===sess.email)||null;
+}
+function requireAuth(req,res){
+  const u=authUser(req);
+  if(!u){ sendJson(res,403,{ok:false,error:'سجّل الدخول أولًا — مساحات العمل والمشاريع والتسجيلات للتيم المسجّل فقط.',authRequired:true}); return null; }
+  return u;
+}
+/* Keep workspace.accounts role in sync with the AUTH role (single truth). */
+function syncAuthAccount(ws,user){
+  if(!Array.isArray(ws.accounts)) ws.accounts=[];
+  let a=ws.accounts.find(x=>String(x.email||'').toLowerCase()===user.email);
+  if(!a){ a={id:user.id,name:user.name,email:user.email,role:user.role,color:'#c9a227',createdAt:user.createdAt,lastSeenAt:Date.now()}; ws.accounts.push(a); }
+  else { a.name=user.name; a.role=user.role; a.lastSeenAt=Date.now(); }
+  return ws;
+}
+function loadWsFor(user){ const ws=loadWorkspace(); syncAuthAccount(ws,user); return ws; }
+function visibleProject(ws,proj,email){
+  if(isSystemManager(ws,email)) return true;
+  if(!proj||proj.system||proj.id==='general') return false;
+  if((proj.members||[]).some(m=>String(m.email||'').toLowerCase()===email)) return true;
+  if((proj.tasks||[]).some(t=>String(t.assigneeEmail||'').toLowerCase()===email)) return true;
+  return false;
+}
+const loginAttempts=new Map();
+function loginAllowed(ip){ const now=Date.now();
+  const arr=(loginAttempts.get(ip)||[]).filter(t=>now-t<10*60*1000);
+  loginAttempts.set(ip,arr); return arr.length<20; }
+function loginFailed(ip){ const arr=loginAttempts.get(ip)||[]; arr.push(Date.now()); loginAttempts.set(ip,arr); }
+
 function recordingIds(proj) {
   const ids = new Set();
   (proj.meetings || []).forEach(m => { if (m.recording && m.recording.fileId) ids.add(m.recording.fileId); });
@@ -331,11 +399,14 @@ function canAccessRecordingFile(ws, proj, file, email) {
 function redactWorkspace(ws, email) {
   const out = JSON.parse(JSON.stringify(ws));
   const sysMgr = isSystemManager(ws, email);
+  if (!sysMgr) out.projects = out.projects.filter(proj => visibleProject(ws, proj, email));
   out.projects.forEach(proj => {
     if (sysMgr || isProjectManager(proj, email)) return;
     /* FS-REVIEW: summary + others' review details are manager-only.
        The assignee still sees their own decision/note. */
     proj.summary = '';
+    /* FS-AUTH: member sees only own (or unassigned) tasks. */
+    proj.tasks = (proj.tasks || []).filter(t => !t.assigneeEmail || t.assigneeEmail === email);
     (proj.tasks || []).forEach(t => {
       if (t.submission && t.submission.review && t.assigneeEmail !== email)
         t.submission.review = null;
@@ -361,6 +432,7 @@ function redactWorkspace(ws, email) {
 function guardWorkspaceSave(existing, incoming, email) {
   const sysMgr = isSystemManager(existing, email);
   const hasOwner = (existing.accounts || []).some(a => a.role === 'owner');
+  if (!sysMgr) incoming.accounts = JSON.parse(JSON.stringify(existing.accounts || []));
   if (!sysMgr) {
     const exByEmail = {};
     (existing.accounts || []).forEach(a => { exByEmail[String(a.email || '').toLowerCase()] = a; });
@@ -379,13 +451,16 @@ function guardWorkspaceSave(existing, incoming, email) {
   const hasManager = (existing.accounts || []).some(a => a.role === 'owner' || a.role === 'manager');
   if (!sysMgr && hasManager) {
     const exIds = new Set((existing.projects || []).map(p => p.id));
-    incoming.projects = (incoming.projects || []).filter(p => exIds.has(p.id) || p.system === true || p.id === 'general');
+    incoming.projects = (incoming.projects || []).filter(p => exIds.has(p.id));
   }
   const inById = {};
   (incoming.projects || []).forEach(p => { inById[p.id] = p; });
   (existing.projects || []).forEach(ex => {
     const inc = inById[ex.id];
     if (!inc) { if (!sysMgr) incoming.projects.push(ex); return; }
+    if (!sysMgr && !visibleProject(existing, ex, email)) {
+      incoming.projects[incoming.projects.indexOf(inc)] = JSON.parse(JSON.stringify(ex)); return;
+    }
     if (sysMgr || isProjectManager(ex, email)) {
       /* Manager save: still restore a restricted placeholder. */
       (inc.meetings || []).forEach(m => {
@@ -603,11 +678,96 @@ const httpServer = http.createServer(async (req, res) => {
       const authed = validConfigToken(token, room);
       return sendJson(res, 200, { iceServers: iceServers(authed), turnConfigured });
     }
-    /* ---------- FS-BATCH2: Workspace + Files API ---------- */
+    /* ---------- FS-AUTH: login gate (workspace/settings only) ---------- */
+    if (url.pathname.startsWith('/api/auth/')) {
+      const ip = String(req.socket.remoteAddress || '');
+      if (url.pathname === '/api/auth/status' && req.method === 'GET') {
+        const auth = loadAuth(); const u = authUser(req);
+        return sendJson(res, 200, { ok: true, hasAccounts: auth.users.length > 0, user: publicUser(u) });
+      }
+      let b = {};
+      if (req.method === 'POST') {
+        let body; try { body = await readBody(req, 64 * 1024); } catch (e) {
+          return sendJson(res, 413, { ok: false, error: 'الطلب كبير جدًا.' }); }
+        try { b = JSON.parse(body.toString('utf-8') || '{}'); } catch (e) {
+          return sendJson(res, 400, { ok: false, error: 'بيانات غير صالحة.' }); }
+      }
+      const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
+      const pw = String(b.password || '');
+      if (url.pathname === '/api/auth/register' && req.method === 'POST') {
+        const auth = loadAuth();
+        if (auth.users.length) return sendJson(res, 403, { ok: false, error: 'التسجيل مغلق — المدير ينشئ حسابات التيم من داخل مساحات العمل.' });
+        const name = String(b.name || '').trim().slice(0, 60);
+        if (name.length < 2 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+          return sendJson(res, 400, { ok: false, error: 'اكتب الاسم وبريدًا صحيحًا.' });
+        if (pw.length < 8) return sendJson(res, 400, { ok: false, error: 'كلمة المرور 8 أحرف على الأقل.' });
+        const salt = crypto.randomBytes(16).toString('hex');
+        const user = { id: 'usr_' + crypto.randomBytes(6).toString('hex'), name, email,
+          role: 'owner', salt, hash: hashPw(pw, salt), createdAt: Date.now() };
+        auth.users.push(user);
+        const token = createSession(auth, user);
+        const ws = loadWsFor(user); saveWorkspace(ws);
+        res.setHeader('Set-Cookie', sessionCookie(req, token));
+        return sendJson(res, 200, { ok: true, user: publicUser(user), token });
+      }
+      if (url.pathname === '/api/auth/login' && req.method === 'POST') {
+        if (!loginAllowed(ip)) return sendJson(res, 429, { ok: false, error: 'محاولات كثيرة — انتظر قليلًا وحاول مجددًا.' });
+        const auth = loadAuth();
+        const user = auth.users.find(u => u.email === email);
+        const ok = user && crypto.timingSafeEqual(Buffer.from(hashPw(pw, user.salt), 'hex'), Buffer.from(user.hash, 'hex'));
+        if (!ok) { loginFailed(ip); return sendJson(res, 401, { ok: false, error: 'البريد أو كلمة المرور غير صحيحة.' }); }
+        const token = createSession(auth, user);
+        const ws = loadWsFor(user); saveWorkspace(ws);
+        res.setHeader('Set-Cookie', sessionCookie(req, token));
+        return sendJson(res, 200, { ok: true, user: publicUser(user), token });
+      }
+      if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+        const u = authUser(req);
+        if (u) { const auth = loadAuth();
+          const h = String(req.headers.authorization || '');
+          let token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+          if (!token) { const m = String(req.headers.cookie || '').match(/fs_session=([A-Za-z0-9]+)/); if (m) token = m[1]; }
+          const th = crypto.createHash('sha256').update(token).digest('hex');
+          auth.sessions = auth.sessions.filter(x => x.th !== th); saveAuth(auth); }
+        res.setHeader('Set-Cookie', sessionCookie(req, '', true));
+        return sendJson(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/auth/me' && req.method === 'GET') {
+        const u = requireAuth(req, res); if (!u) return;
+        return sendJson(res, 200, { ok: true, user: publicUser(u) });
+      }
+      if (url.pathname === '/api/auth/users' && req.method === 'GET') {
+        const u = requireAuth(req, res); if (!u) return;
+        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'إدارة حسابات التيم للمدير فقط.' });
+        return sendJson(res, 200, { ok: true, users: loadAuth().users.map(publicUser) });
+      }
+      if (url.pathname === '/api/auth/users' && req.method === 'POST') {
+        const u = requireAuth(req, res); if (!u) return;
+        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'إنشاء حسابات التيم للمدير فقط.' });
+        const name = String(b.name || '').trim().slice(0, 60);
+        const role = b.role === 'manager' ? 'manager' : 'member';
+        if (name.length < 2 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+          return sendJson(res, 400, { ok: false, error: 'اكتب اسم العضو وبريدًا صحيحًا.' });
+        if (pw.length < 8) return sendJson(res, 400, { ok: false, error: 'كلمة مرور العضو 8 أحرف على الأقل — سلّمها له ليغيّرها لاحقًا.' });
+        const auth = loadAuth();
+        if (auth.users.some(x => x.email === email))
+          return sendJson(res, 409, { ok: false, error: 'هذا البريد عنده حساب أصلًا.' });
+        const salt = crypto.randomBytes(16).toString('hex');
+        const user = { id: 'usr_' + crypto.randomBytes(6).toString('hex'), name, email,
+          role, salt, hash: hashPw(pw, salt), createdAt: Date.now() };
+        auth.users.push(user); saveAuth(auth);
+        const ws = loadWsFor(user); saveWorkspace(ws);
+        return sendJson(res, 200, { ok: true, user: publicUser(user) });
+      }
+      return sendJson(res, 404, { ok: false, error: 'غير موجود.' });
+    }
+    /* ---------- FS-BATCH2: Workspace + Files API (FS-AUTH gated) ---------- */
     if (url.pathname === '/api/workspace' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, workspace: redactWorkspace(loadWorkspace(), reqEmail(req, url)) });
+      const u = requireAuth(req, res); if (!u) return;
+      return sendJson(res, 200, { ok: true, user: publicUser(u), workspace: redactWorkspace(loadWsFor(u), u.email) });
     }
     if (url.pathname === '/api/workspace' && req.method === 'POST') {
+      const u = requireAuth(req, res); if (!u) return;
       let body;
       try { body = await readBody(req, 5 * 1024 * 1024); } catch (e) {
         return sendJson(res, 413, { ok: false, error: 'البيانات كبيرة جدًا — حد مساحة العمل 5MB.' });
@@ -618,8 +778,9 @@ const httpServer = http.createServer(async (req, res) => {
       }
       const ws = { version: 1, projects: Array.isArray(parsed.projects) ? parsed.projects : (parsed.workspace && Array.isArray(parsed.workspace.projects) ? parsed.workspace.projects : []),
                    accounts: Array.isArray(parsed.accounts) ? parsed.accounts : (parsed.workspace && Array.isArray(parsed.workspace.accounts) ? parsed.workspace.accounts : []) };
-      const email = reqEmail(req, url) || String(parsed.asEmail || '').trim().toLowerCase().slice(0, 120);
-      const guarded = guardWorkspaceSave(loadWorkspace(), ws, email);
+      const email = u.email;
+      const guarded = guardWorkspaceSave(loadWsFor(u), ws, email);
+      syncAuthAccount(guarded, u);
       const saved = saveWorkspace(guarded);
       return sendJson(res, 200, { ok: true, workspace: redactWorkspace(saved, email) });
     }
@@ -630,10 +791,11 @@ const httpServer = http.createServer(async (req, res) => {
        Structured export shape for a future tasks-system link. */
     const reviewRoute = url.pathname.match(/^\/api\/projects\/([A-Za-z0-9_-]{1,64})\/review$/);
     if (reviewRoute && req.method === 'GET') {
-      const ws = loadWorkspace();
+      const u = requireAuth(req, res); if (!u) return;
+      const ws = loadWsFor(u);
       const proj = ws.projects.find(x => x.id === reviewRoute[1]);
       if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
-      const email = reqEmail(req, url);
+      const email = u.email;
       if (!isSystemManager(ws, email) && !isProjectManager(proj, email))
         return sendJson(res, 403, { ok: false, error: 'قسم مراجعة المدير خاص بالمدير والمسؤول فقط.' });
       const perPerson = {};
@@ -665,19 +827,23 @@ const httpServer = http.createServer(async (req, res) => {
       let b; try { b = JSON.parse(body.toString('utf-8')); } catch (e) {
         return sendJson(res, 400, { ok: false, error: 'بيانات غير صالحة.' });
       }
-      const email = (reqEmail(req, url) || String(b.email || '').trim().toLowerCase()).slice(0, 120);
-      const name = String(b.name || 'عضو الفريق').slice(0, 60);
-      if (!email) return sendJson(res, 400, { ok: false, error: 'سجّل دخولك بالاسم والبريد أولًا.' });
+      const u = requireAuth(req, res); if (!u) return;
+      const email = u.email;
+      const name = u.name;
       if (projRoute[2] === 'presence') {
+        const _ws = loadWsFor(u); const _p = _ws.projects.find(x => x.id === projectId);
+        if (!_p) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+        if (!visibleProject(_ws, _p, email)) return sendJson(res, 403, { ok: false, error: 'هذا المشروع ليس من مشاريعك.' });
         const status = ['working', 'break', 'meeting', 'here'].includes(b.status) ? b.status : 'here';
         if (!projPresence.has(projectId)) projPresence.set(projectId, new Map());
         if (b.leave) projPresence.get(projectId).delete(email);
         else projPresence.get(projectId).set(email, { name, email, status, at: Date.now() });
         return sendJson(res, 200, { ok: true, presence: presenceListFor(projectId) });
       }
-      const ws = loadWorkspace();
+      const ws = loadWsFor(u);
       const proj = ws.projects.find(x => x.id === projectId);
       if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+      if (!visibleProject(ws, proj, email)) return sendJson(res, 403, { ok: false, error: 'هذا المشروع ليس من مشاريعك.' });
       const mgr = isSystemManager(ws, email) || isProjectManager(proj, email);
       const now = Date.now(), act = String(b.action || '');
       const openSess = () => (proj.workSessions || []).find(w => w.email === email && w.state !== 'done');
@@ -800,6 +966,7 @@ const httpServer = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, project: out, presence: presenceListFor(projectId) });
     }
     if (url.pathname === '/api/files' && req.method === 'POST') {
+      const u = requireAuth(req, res); if (!u) return;
       const ct = req.headers['content-type'] || '';
       const bm = ct.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
       if (!bm) return sendJson(res, 400, { ok: false, error: 'أرسل الملف بصيغة multipart/form-data.' });
@@ -809,8 +976,8 @@ const httpServer = http.createServer(async (req, res) => {
       }
       const parts = parseMultipart(body, (bm[1] || bm[2]).trim());
       const projectId = String(parts.fields.projectId || '').slice(0, 64);
-      const uploader = String(parts.fields.uploader || 'عضو الفريق').slice(0, 60);
-      const uploaderEmail = String(parts.fields.uploaderEmail || '').trim().toLowerCase().slice(0, 120);
+      const uploader = u.name;
+      const uploaderEmail = u.email;
       const fileKind = parts.fields.kind === 'recording' ? 'recording' : '';
       if (!validId(projectId)) return sendJson(res, 400, { ok: false, error: 'معرّف المشروع غير صالح.' });
       if (!parts.file || !parts.file.data || parts.file.data.length === 0) {
@@ -825,9 +992,11 @@ const httpServer = http.createServer(async (req, res) => {
       if (!ALLOWED_EXTS[ext]) {
         return sendJson(res, 400, { ok: false, error: 'نوع الملف غير مسموح: ' + (ext || 'بدون امتداد') + ' — المسموح: صور، PDF، Word، Excel، PowerPoint، نص، ZIP. الملفات التنفيذية (.exe وغيرها) محظورة.' });
       }
-      const ws = loadWorkspace();
+      const ws = loadWsFor(u);
       let proj = ws.projects.find(x => x.id === projectId);
       if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
+      if (!visibleProject(ws, proj, u.email) && !(proj.system && isMgrRole(u.role)))
+        return sendJson(res, 403, { ok: false, error: 'هذا المشروع ليس من مشاريعك.' });
       if (proj.files.length >= MAX_FILES_PER_PROJECT) {
         return sendJson(res, 413, { ok: false, error: 'وصل المشروع للحد الأقصى: 20 ملفًا. احذف ملفًا قديمًا حتى تضيف جديدًا.' });
       }
@@ -849,13 +1018,16 @@ const httpServer = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, file: meta });
     }
     if (url.pathname.startsWith('/api/files/') && req.method === 'GET') {
+      const u = requireAuth(req, res); if (!u) return;
       const fileId = decodeURIComponent(url.pathname.slice('/api/files/'.length)).split('/')[0];
       if (!validId(fileId)) return sendJson(res, 400, { ok: false, error: 'معرّف ملف غير صالح.' });
-      const ws = loadWorkspace();
+      const ws = loadWsFor(u);
       let found = null, proj = null;
       for (const p of ws.projects) { const f = p.files.find(x => x.id === fileId); if (f) { found = f; proj = p; break; } }
       if (!found) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود.' });
-      if (!canAccessRecordingFile(ws, proj, found, reqEmail(req, url)))
+      if (!visibleProject(ws, proj, u.email) && !isMgrRole(u.role))
+        return sendJson(res, 403, { ok: false, error: 'هذا الملف ليس من مشاريعك.' });
+      if (!canAccessRecordingFile(ws, proj, found, u.email))
         return sendJson(res, 403, { ok: false, error: 'التسجيلات للمدير والمسؤول عنها فقط.' });
       if (!validId(proj.id)) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود.' });
       const dir = path.join(UPLOADS_DIR, proj.id);
@@ -877,14 +1049,20 @@ const httpServer = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname.startsWith('/api/files/') && req.method === 'DELETE') {
+      const u = requireAuth(req, res); if (!u) return;
       const fileId = decodeURIComponent(url.pathname.slice('/api/files/'.length)).split('/')[0];
       if (!validId(fileId)) return sendJson(res, 400, { ok: false, error: 'معرّف ملف غير صالح.' });
-      const ws = loadWorkspace();
+      const ws = loadWsFor(u);
       let removed = false;
       for (const p of ws.projects) {
         const i = p.files.findIndex(x => x.id === fileId);
-        if (i !== -1 && !canAccessRecordingFile(ws, p, p.files[i], reqEmail(req, url)))
+        if (i !== -1 && !visibleProject(ws, p, u.email) && !isMgrRole(u.role))
+          return sendJson(res, 403, { ok: false, error: 'هذا الملف ليس من مشاريعك.' });
+        if (i !== -1 && !canAccessRecordingFile(ws, p, p.files[i], u.email))
           return sendJson(res, 403, { ok: false, error: 'التسجيلات للمدير والمسؤول عنها فقط.' });
+        if (i !== -1 && !isMgrRole(u.role) && !isProjectManager(p, u.email) &&
+            String(p.files[i].uploaderEmail || '').toLowerCase() !== u.email)
+          return sendJson(res, 403, { ok: false, error: 'حذف ملف رفعه غيرك للمدير فقط.' });
         if (i !== -1) {
           p.files.splice(i, 1); p.updatedAt = Date.now(); removed = true;
           if (!validId(p.id)) break;
@@ -901,13 +1079,16 @@ const httpServer = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
     if (url.pathname.startsWith('/api/workspace/projects/') && req.method === 'DELETE') {
+      const u = requireAuth(req, res); if (!u) return;
       const projId = decodeURIComponent(url.pathname.slice('/api/workspace/projects/'.length)).split('/')[0];
       if (!validId(projId)) return sendJson(res, 400, { ok: false, error: 'معرّف مشروع غير صالح.' });
-      const ws = loadWorkspace();
+      const ws = loadWsFor(u);
       const i = ws.projects.findIndex(x => x.id === projId);
       if (i === -1) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
-      if (recordingIds(ws.projects[i]).size && !isSystemManager(ws, reqEmail(req, url)) &&
-          !isProjectManager(ws.projects[i], reqEmail(req, url)))
+      if (!isSystemManager(ws, u.email) && !isProjectManager(ws.projects[i], u.email))
+        return sendJson(res, 403, { ok: false, error: 'حذف المشروع للمدير فقط.' });
+      if (recordingIds(ws.projects[i]).size && !isSystemManager(ws, u.email) &&
+          !isProjectManager(ws.projects[i], u.email))
         return sendJson(res, 403, { ok: false, error: 'هذا المشروع فيه تسجيلات — حذفها للمدير فقط.' });
       ws.projects.splice(i, 1);
       saveWorkspace(ws);
