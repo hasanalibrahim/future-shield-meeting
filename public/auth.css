@@ -63,3 +63,35 @@ body.fs-logged[data-screen="dashboard"],body.fs-logged[data-screen="project"]{pa
   .fs-rail-brand,.fs-rail-user,.fs-rail-sec,.fs-rail-proj{display:none}
   .fs-rail-btn{flex:1;justify-content:center;white-space:nowrap}
 }
+/* FS-ROLES-PLAN 2026-12-22: hero text down/smaller, actions close on top */
+.lobby-copy{display:flex;flex-direction:column}
+.lobby-copy .office-front{order:1}
+.lobby-copy .kicker{order:2;align-self:flex-start;margin-top:14px}
+.lobby-copy h1{order:3;font-size:clamp(19px,2.4vw,26px)!important;line-height:1.45;margin:8px 0 4px;opacity:.95}
+.lobby-copy>p{order:4;font-size:14px!important;line-height:1.75;opacity:.78;margin:0}
+.fs-act-ic{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;flex:0 0 48px;
+  border-radius:14px;background:rgba(201,162,39,.14);color:#c9a227}
+.fs-act-primary .fs-act-ic{background:rgba(20,20,20,.12);color:#141414}
+.fs-upgrade-link{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;cursor:pointer;font:inherit;
+  background:none;border:none;color:#c9a227;padding:10px 4px 2px;font-size:14.5px;font-weight:700}
+.fs-upgrade-link svg{width:18px;height:18px}
+.fs-upgrade-link:hover{text-decoration:underline}
+.fs-plan-grid{border:1px solid var(--line,#2a3350);border-radius:12px;overflow:hidden;margin:12px 0}
+.fs-plan-row{display:grid;grid-template-columns:1fr 92px 92px;gap:8px;padding:10px 12px;font-size:14px;align-items:center}
+.fs-plan-row:nth-child(even){background:rgba(201,162,39,.06)}
+.fs-plan-head{font-weight:800;background:rgba(201,162,39,.14)}
+.fs-plan-row span:nth-child(2),.fs-plan-row span:nth-child(3){text-align:center}
+.fs-upgrade-cta{display:block;text-align:center;text-decoration:none;margin-top:6px}
+.fs-mini-btn{cursor:pointer;font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;
+  border:1px solid #c9a227;background:none;color:#c9a227}
+.fs-mini-btn.danger{border-color:#ff8a8a;color:#ff8a8a}
+.fs-owner-box h3 svg,.fs-team-box h3 svg{width:22px;height:22px;vertical-align:-4px;color:#c9a227}
+.fs-owner-stats{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 14px;font-size:14px}
+.fs-team-form label{font-size:13px;display:grid;gap:6px}
+.fs-check{display:flex!important;align-items:center;gap:8px;padding-top:22px}
+.fs-rail-btn svg{width:20px;height:20px;flex:0 0 20px}
+@media(max-width:760px){.fs-plan-row{grid-template-columns:1fr 76px 76px}}
+.fs-feat-row{display:flex;flex-wrap:wrap;gap:6px 14px;width:100%;margin-top:6px}
+.fs-feat-sel{font-size:12.5px;opacity:.9;display:inline-flex;gap:6px;align-items:center}
+.fs-feat-sel select{padding:5px 8px;border-radius:8px;border:1px solid var(--line,#2a3350);background:var(--bg,#0b1120);color:var(--text,#eef1f8);font:inherit;font-size:12.5px}
+.fs-soon{opacity:.55}

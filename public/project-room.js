@@ -175,7 +175,7 @@
     }
     if (mine && (!sub || sub.status === "changes-requested")){
       var files = (p.files || []).filter(function(f){ return f.kind !== "recording" && !/^recording-/i.test(f.name||""); });
-      out += '<div class="pr-submit"><b>'+L("ثبتها — تسليم للمراجعة","Submit for manager review (ثبتها)")+'</b>' +
+      out += '<div class="pr-submit"><b>'+L("إرسال المهمة للمراجعة","Submit for manager review")+'</b>' +
         '<textarea class="pr-sub-notes" data-id="'+esc(t.id)+'" rows="2" maxlength="4000" placeholder="'+
           esc(L("تفاصيل الإنجاز: ماذا عملت؟ ملاحظاتك…","What was done? Your notes…"))+'"></textarea>' +
         '<input class="pr-sub-links" data-id="'+esc(t.id)+'" placeholder="'+
@@ -183,7 +183,7 @@
         (files.length ? '<div class="pr-row">'+files.map(function(f){
           return '<label class="pr-dim"><input type="checkbox" class="pr-sub-file" data-id="'+esc(t.id)+'" value="'+esc(f.id)+'"> 📎 '+esc(f.name)+'</label>';
         }).join("")+'</div>' : '<p class="pr-dim">'+L("لإرفاق ملف: ارفعه أولًا من تبويب الملفات ثم اختره هنا.","To attach a file: upload it in the Files tab first, then pick it here.")+'</p>') +
-        '<button class="pill-btn gold pr-submit-btn" data-id="'+esc(t.id)+'">📌 '+L("ثبتها / إرسال للمراجعة","Submit for review")+'</button></div>';
+        '<button class="pill-btn gold pr-submit-btn" data-id="'+esc(t.id)+'">📌 '+L("إرسال للمراجعة","Submit for review")+'</button></div>';
     }
     return out;
   }

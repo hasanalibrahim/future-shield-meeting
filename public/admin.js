@@ -598,7 +598,7 @@
       }
       savedToast(pid);
     }).catch(function(){
-      toast(L("تعذر حفظ التسجيل على السيرفر (قد يكون الحجم أو التخزين المؤقت) — جرّب تسجيلًا أقصر.", "Could not save the recording on the server (size or temporary storage) — try a shorter recording."));
+      toast(L("تعذر حفظ التسجيل على الخادم (قد يكون الحجم أو التخزين المؤقت) — جرّب تسجيلًا أقصر.", "Could not save the recording on the server (size or temporary storage) — try a shorter recording."));
     });
   }
   window.addEventListener("fsm-recording", function(e){

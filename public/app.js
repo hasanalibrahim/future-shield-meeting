@@ -3078,7 +3078,7 @@
          (The preview artifact opened this dialog locally as a simulation.) */
       if (d.to !== clientId) return;
       controlRequestFrom = d.from;
-      $("dlgText").textContent = (d.name || "زميلك") + " يطلب التحكم بمؤشرك داخل المتصفح حتى يساعدك مباشرة على شاشتك. إذا وافقت، مؤشره يظهر عندك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك — وتقدر توقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا».";
+      $("dlgText").textContent = (d.name || "زميلك") + " يطلب التحكم بمؤشرك داخل المتصفح حتى يساعدك مباشرة على شاشتك. إذا وافقت، مؤشره يظهر لديك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك — ويمكنك إيقاف التحكم بأي لحظة من زر «إيقاف التحكم فورًا».";
       $("dialogBack").classList.add("show");
       return;
     }
@@ -3930,7 +3930,7 @@
       var cp = tile.videoEl.play(); if (cp && cp.catch) cp.catch(function(){});
       tile.el.classList.remove('audio-only');
       if (!remoteSrc.cam) remoteSrc.cam = fromId;
-      say(fsmTf("mtg.s_camOnWho", "<strong>" + esc(who) + "</strong> شغّل كاميرته — صورته ظاهرة عندك الآن في بلاطة وحدها مكتوب عليها اسمه.", { name: "<strong>" + esc(who) + "</strong>" }));
+      say(fsmTf("mtg.s_camOnWho", "<strong>" + esc(who) + "</strong> شغّل كاميرته — صورته ظاهرة لديك الآن في بلاطة وحدها مكتوب عليها اسمه.", { name: "<strong>" + esc(who) + "</strong>" }));
     } else if (kind === 'mic'){
       tile.micStream = stream;
       tile.audioEl.srcObject = stream;
@@ -3990,7 +3990,7 @@
     var rv = $("remoteVideo");
     var framesOk = !!(remoteShareStream && rv && rv.videoWidth > 0);
     if (framesOk){
-      if (el.classList.contains("show")) say(fsmTf("mtg.s_shareArrived", "وصلت الشاشة. صورة شاشة " + esc(sharerName || "زميلك") + " ظاهرة عندك الآن كاملة وواضحة على المسرح.", { name: esc(sharerName || "زميلك") }));
+      if (el.classList.contains("show")) say(fsmTf("mtg.s_shareArrived", "وصلت الشاشة. صورة شاشة " + esc(sharerName || "زميلك") + " ظاهرة لديك الآن كاملة وواضحة على المسرح.", { name: esc(sharerName || "زميلك") }));
       el.classList.remove("show");
       shareWaitSince = 0; shareWaitPeer = "";
       return;
@@ -4888,7 +4888,7 @@
       broadcastLocalStream(stream, "share");
       announcePresence();
       showTag("أنت مباشر — مشاركة الشاشة تعمل");
-      say(fsmT("mtg.s_shareLive", "أنت مباشر الآن — تشارك شاشتك فعليًا، وشاشتك تصل الآن لكل من في الغرفة نفسها من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة حتى تأشّر عندهم في المكان نفسه."));
+      say(fsmT("mtg.s_shareLive", "أنت مباشر الآن — تشارك شاشتك فعليًا، وشاشتك تصل الآن لكل من في الغرفة نفسها من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة لتشير أمامهم في المكان نفسه."));
       var track = stream.getVideoTracks()[0]; if (track) { try { track.contentHint = "detail"; } catch(e){} }
       if (track) track.addEventListener("ended", stopShare);
     }).catch(function(err){
@@ -5054,7 +5054,7 @@
       return;
     }
     try { if (w.focus) w.focus(); } catch(e){}
-    say(fsmT("mtg.s_popoutOpen", "انفتحت النافذة المرافقة — ترافقك بين التبويبات: شاشتك ومؤشرات زملائك ظاهرة فيها، وتستطيع تكبيرها وتصغيرها مثل أي نافذة."));
+    say(fsmT("mtg.s_popoutOpen", "فُتحت النافذة المرافقة — ترافقك بين التبويبات: شاشتك ومؤشرات زملائك ظاهرة فيها، وتستطيع تكبيرها وتصغيرها مثل أي نافذة."));
   }
   $("presenterPopoutBtn").addEventListener("click", openPopout);
   $("popoutBtn").addEventListener("click", openPopout);
@@ -5153,7 +5153,7 @@
     if (isCompanion){ say(fsmT("mtg.s_companionCam", "النافذة المرافقة للمشاهدة فقط — شغّل الكاميرا من النافذة الرئيسية للاجتماع.")); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-      failAlert("cam", "الكاميرا غير متاحة بهاي النافذة",
+      failAlert("cam", "الكاميرا غير متاحة في هذه النافذة",
         "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر الوصول للكاميرا أصلًا — ولهذا ما ظهر أي طلب إذن. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة، واسمح بالكاميرا من أيقونة القفل بجنب شريط العنوان، وبعدها اضغط الزر مرة ثانية.");
       return;
     }
@@ -5304,7 +5304,7 @@
     if (isCompanion){ say(fsmT("mtg.s_companionMic", "النافذة المرافقة للمشاهدة فقط — شغّل المايك من النافذة الرئيسية للاجتماع.")); return; }
     hideMediaAlert();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-      if (!silent) failAlert("mic", "المايك غير متاح بهاي النافذة",
+      if (!silent) failAlert("mic", "المايك غير متاح في هذه النافذة",
         "ضغطت الزر، لكن المتصفح أو النافذة المدمجة اللي فاتحة الصفحة ما توفر الوصول للمايك أصلًا — ولهذا ما ظهر أي طلب إذن. افتح رابط الأداة بمتصفح Chrome أو Edge بنافذة كاملة واسمح بالمايك من أيقونة القفل، وبعدها حاول مرة ثانية.");
       return;
     }
@@ -5430,7 +5430,7 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     clearPresenterDraw();
     roomSend({ type: "draw-clear", mid: clientId + "-clear-" + Date.now() });
-    say(fsmT("mtg.s_drawCleared", "تم مسح الرسم من الشاشة — عندك وعند زملائك."));
+    say(fsmT("mtg.s_drawCleared", "تم مسح الرسم من الشاشة — لديك ولدى زملائك."));
   });
 
   /* FS-UI3-STEP4: the teammate-pointer simulation demo (simBtn /
@@ -5456,7 +5456,7 @@
     if (!target){ say(fsmT("mtg.s_ctrlNoPeer", "لا يوجد مشارك آخر في الغرفة بعد — ادعُ زميلك بنفس الرمز أولًا.")); return; }
     controlTarget = target;
     roomSend({ type: "control-request", to: target });
-    say(fsmTf("mtg.s_ctrlSent", "أرسلت طلب تحكم إلى " + esc((peers[target] && peers[target].name) || "زميلك") + " — بانتظار موافقته من نافذة التأكيد عنده.", { name: esc((peers[target] && peers[target].name) || "زميلك") }));
+    say(fsmTf("mtg.s_ctrlSent", "أرسلت طلب تحكم إلى " + esc((peers[target] && peers[target].name) || "زميلك") + " — بانتظار موافقته من نافذة التأكيد لديه.", { name: esc((peers[target] && peers[target].name) || "زميلك") }));
   });
   $("denyBtn").addEventListener("click", function(){
     $("dialogBack").classList.remove("show");

@@ -12,13 +12,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=20261222-auth1">
-  <link rel="stylesheet" href="office-photo.css?v=20261222-auth1">
-  <link rel="stylesheet" href="office-map.css?v=20261222-auth1">
-  <link rel="stylesheet" href="admin.css?v=20261222-auth1">
-  <link rel="stylesheet" href="project-room.css?v=20261222-auth1">
-  <link rel="stylesheet" href="nav-organize.css?v=20261222-auth1">
-  <link rel="stylesheet" href="auth.css?v=20261222-auth1">
+  <link rel="stylesheet" href="style.css?v=20261222-roles1">
+  <link rel="stylesheet" href="office-photo.css?v=20261222-roles1">
+  <link rel="stylesheet" href="office-map.css?v=20261222-roles1">
+  <link rel="stylesheet" href="admin.css?v=20261222-roles1">
+  <link rel="stylesheet" href="project-room.css?v=20261222-roles1">
+  <link rel="stylesheet" href="nav-organize.css?v=20261222-roles1">
+  <link rel="stylesheet" href="auth.css?v=20261222-roles1">
 </head>
 <body data-screen="landing">
 <div class="wrap">
@@ -621,7 +621,7 @@
 <div class="dialog-back" id="dialogBack">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
     <h3 id="dlgTitle">طلب تحكم بالماوس</h3>
-    <p id="dlgText">عضو الفريق يطلب يتحكم بمؤشرك داخل المتصفح حتى يساعدك مباشرة على شاشتك. إذا وافقت، مؤشره يظهر عندك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك — وتكدر توقف التحكم بأي لحظة من زر «إيقاف التحكم فورًا».</p>
+    <p id="dlgText">عضو الفريق يطلب التحكم في مؤشرك داخل المتصفح حتى يساعدك مباشرة على شاشتك. إذا وافقت، مؤشره يظهر عندك بعلامة «يتحكم» ونقراته تظهر وميض على شاشتك — ويمكنك إيقاف التحكم في أي لحظة من زر «إيقاف التحكم فورًا».</p>
     <div class="row">
       <button class="btn-grant" id="grantBtn" type="button">منح التحكم</button>
       <button class="btn-deny" id="denyBtn" type="button">رفض</button>
@@ -679,14 +679,14 @@ wire("barToggleBottom","bottom","barEdgeBottom");
 new MutationObserver(function(){labels();arm();}).observe(document.body,{attributes:true,attributeFilter:["data-screen"]});
 labels();arm();
 })();</script>
-  <script src="brand.js?v=20261222-auth1"></script>
-  <script src="i18n.js?v=20261222-auth1"></script>
-  <script src="app.js?v=20261222-auth1"></script>
-  <script src="office-map.js?v=20261222-auth1"></script>
-  <script src="workspace.js?v=20261222-auth1"></script>
-  <script src="admin.js?v=20261222-auth1"></script>
-  <script src="project-room.js?v=20261222-auth1"></script>
-  <script src="nav-organize.js?v=20261222-auth1"></script>
-  <script src="auth.js?v=20261222-auth1"></script>
+  <script src="brand.js?v=20261222-roles1"></script>
+  <script src="i18n.js?v=20261222-roles1"></script>
+  <script src="app.js?v=20261222-roles1"></script>
+  <script src="office-map.js?v=20261222-roles1"></script>
+  <script src="workspace.js?v=20261222-roles1"></script>
+  <script src="admin.js?v=20261222-roles1"></script>
+  <script src="project-room.js?v=20261222-roles1"></script>
+  <script src="nav-organize.js?v=20261222-roles1"></script>
+  <script src="auth.js?v=20261222-roles1"></script>
 </body>
 </html>

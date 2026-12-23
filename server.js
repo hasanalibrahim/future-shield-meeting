@@ -113,7 +113,49 @@ const ALLOWED_EXTS = {
   '.webm': 'video/webm', '.mp4': 'video/mp4',
   '.zip': 'application/zip',
 };
-function emptyWorkspace() { return { version: 1, projects: [], accounts: [] }; }
+/* FS-PLAN 2026-12-22 (Hasan): مجاني vs احترافي. Core meeting always free.
+   Default tier is pro so the existing team is never broken; the owner can
+   switch to free / custom limits in لوحة تحكم المالك. limits.projects 0 =
+   unlimited. No payment yet — upgrade is a contact request. */
+const PLAN_PRESETS = {
+  free: { projects: 5, participants: 4, recording: false, tasksReview: false,
+    features: { pointer: true, workspace: true, recording: false, tasksReview: false, whiteLabel: false } },
+  pro: { projects: 0, participants: 10, recording: true, tasksReview: true,
+    features: { pointer: true, workspace: true, recording: true, tasksReview: true, whiteLabel: false } },
+};
+/* FS-FEATURES: premium toggles per plan + per account override.
+   Basics stay open at first (pointer/workspace); recording, tasks/review
+   and own-copy white-label are premium. Mouse permission/control is
+   «قريبًا» only — true OS control was dropped as too complex, never promised. */
+const FEATURE_KEYS = ['pointer', 'workspace', 'recording', 'tasksReview', 'whiteLabel'];
+function normaliseFeatures(f, base) {
+  const out = {};
+  FEATURE_KEYS.forEach(k => { out[k] = f && typeof f[k] === 'boolean' ? f[k] : !!(base && base[k]); });
+  return out;
+}
+function effectiveFeatures(ws, user) {
+  const plan = planOf(ws);
+  const out = normaliseFeatures(plan.limits.features, PLAN_PRESETS[plan.tier].features);
+  if (user && user.features) FEATURE_KEYS.forEach(k => {
+    if (typeof user.features[k] === 'boolean') out[k] = user.features[k];
+  });
+  if (user && user.role === 'owner') { out.workspace = true; } /* owner never locked out */
+  return out;
+}
+function normalisePlan(plan) {
+  const tier = plan && plan.tier === 'free' ? 'free' : 'pro';
+  const base = PLAN_PRESETS[tier];
+  const l = (plan && plan.limits) || {};
+  return { tier, limits: {
+    projects: Number.isFinite(Number(l.projects)) && l.projects !== undefined ? Math.max(0, Math.round(Number(l.projects))) : base.projects,
+    participants: Number.isFinite(Number(l.participants)) && l.participants !== undefined ? Math.max(2, Math.min(10, Math.round(Number(l.participants)))) : base.participants,
+    recording: typeof l.recording === 'boolean' ? l.recording : base.recording,
+    tasksReview: typeof l.tasksReview === 'boolean' ? l.tasksReview : base.tasksReview,
+    features: normaliseFeatures(l.features, base.features),
+  } };
+}
+function planOf(ws) { return normalisePlan(ws && ws.plan); }
+function emptyWorkspace() { return { version: 1, projects: [], accounts: [], plan: normalisePlan(null) }; }
 function normaliseAccount(a) {
   if (!a || typeof a !== 'object' || typeof a.email !== 'string' || !a.email.trim()) return null;
   return {
@@ -272,12 +314,14 @@ function loadWorkspace() {
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.projects)) return emptyWorkspace();
     return { version: 1, projects: parsed.projects.map(normaliseProject).filter(Boolean),
-             accounts: Array.isArray(parsed.accounts) ? parsed.accounts.map(normaliseAccount).filter(Boolean) : [] };
+             accounts: Array.isArray(parsed.accounts) ? parsed.accounts.map(normaliseAccount).filter(Boolean) : [],
+             plan: normalisePlan(parsed.plan) };
   } catch (e) { return emptyWorkspace(); }
 }
 function saveWorkspace(ws) {
   const clean = { version: 1, projects: (ws.projects || []).map(normaliseProject).filter(Boolean),
-                  accounts: Array.isArray(ws.accounts) ? ws.accounts.map(normaliseAccount).filter(Boolean) : [] };
+                  accounts: Array.isArray(ws.accounts) ? ws.accounts.map(normaliseAccount).filter(Boolean) : [],
+                  plan: normalisePlan(ws.plan) };
   const tmp = WORKSPACE_FILE + '.tmp-' + process.pid;
   fs.writeFileSync(tmp, JSON.stringify(clean), 'utf-8');
   fs.renameSync(tmp, WORKSPACE_FILE);
@@ -321,7 +365,8 @@ function saveAuth(a){ const tmp=AUTH_FILE+'.tmp-'+process.pid;
   fs.writeFileSync(tmp, JSON.stringify(a), 'utf-8'); fs.renameSync(tmp, AUTH_FILE); }
 function hashPw(pw, salt){ return crypto.scryptSync(String(pw), salt, 64).toString('hex'); }
 function publicUser(u){ return u?{ id:u.id, name:u.name, email:u.email, role:u.role,
-  roleLabel:(u.role==='owner'||u.role==='manager')?'المدير':'عضو', createdAt:u.createdAt }:null; }
+  roleLabel:u.role==='owner'?'المالك':u.role==='manager'?'مسؤول':'عضو', createdAt:u.createdAt,
+  features:(u.features && typeof u.features==='object') ? u.features : {} }:null; }
 function isMgrRole(r){ return r==='owner'||r==='manager'; }
 function createSession(auth, user){
   const token=crypto.randomBytes(32).toString('hex');
@@ -346,6 +391,12 @@ function authUser(req){
   const sess=auth.sessions.find(x=>x.th===th && x.exp>Date.now());
   if(!sess) return null;
   return auth.users.find(u=>u.email===sess.email)||null;
+}
+function requireFeature(req,res,user,ws,key,label){
+  if (effectiveFeatures(ws,user)[key]) return true;
+  sendJson(res,403,{ok:false,planRequired:true,feature:key,
+    error:'ميزة «'+label+'» غير مفعّلة لحسابك. اطلب من المالك تفعيلها أو اطلب الترقية.'});
+  return false;
 }
 function requireAuth(req,res){
   const u=authUser(req);
@@ -430,6 +481,7 @@ function redactWorkspace(ws, email) {
    member must never promote themselves. Server merges protected parts
    back from the stored copy unless the poster is a manager. */
 function guardWorkspaceSave(existing, incoming, email) {
+  incoming.plan = planOf(existing); /* plan changes only via owner /api/plan */
   const sysMgr = isSystemManager(existing, email);
   const hasOwner = (existing.accounts || []).some(a => a.role === 'owner');
   if (!sysMgr) incoming.accounts = JSON.parse(JSON.stringify(existing.accounts || []));
@@ -683,7 +735,7 @@ const httpServer = http.createServer(async (req, res) => {
       const ip = String(req.socket.remoteAddress || '');
       if (url.pathname === '/api/auth/status' && req.method === 'GET') {
         const auth = loadAuth(); const u = authUser(req);
-        return sendJson(res, 200, { ok: true, hasAccounts: auth.users.length > 0, user: publicUser(u) });
+        return sendJson(res, 200, { ok: true, hasAccounts: auth.users.length > 0, user: publicUser(u), plan: planOf(loadWorkspace()), features: u ? effectiveFeatures(loadWorkspace(), u) : null });
       }
       let b = {};
       if (req.method === 'POST') {
@@ -696,7 +748,7 @@ const httpServer = http.createServer(async (req, res) => {
       const pw = String(b.password || '');
       if (url.pathname === '/api/auth/register' && req.method === 'POST') {
         const auth = loadAuth();
-        if (auth.users.length) return sendJson(res, 403, { ok: false, error: 'التسجيل مغلق — المدير ينشئ حسابات التيم من داخل مساحات العمل.' });
+        if (auth.users.length) return sendJson(res, 403, { ok: false, error: 'التسجيل العام مغلق. ينشئ المالك أو المسؤول حسابات الفريق من داخل مساحات العمل.' });
         const name = String(b.name || '').trim().slice(0, 60);
         if (name.length < 2 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
           return sendJson(res, 400, { ok: false, error: 'اكتب الاسم وبريدًا صحيحًا.' });
@@ -734,24 +786,55 @@ const httpServer = http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/auth/me' && req.method === 'GET') {
         const u = requireAuth(req, res); if (!u) return;
-        return sendJson(res, 200, { ok: true, user: publicUser(u) });
+        return sendJson(res, 200, { ok: true, user: publicUser(u), features: effectiveFeatures(loadWorkspace(), u) });
       }
       if (url.pathname === '/api/auth/users' && req.method === 'GET') {
         const u = requireAuth(req, res); if (!u) return;
-        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'إدارة حسابات التيم للمدير فقط.' });
+        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'إدارة حسابات الفريق للمالك والمسؤول فقط.' });
         return sendJson(res, 200, { ok: true, users: loadAuth().users.map(publicUser) });
+      }
+      /* FS-ROLES: owner is fixed and sole. Only owner grants مسؤول or
+         removes a مسؤول; مسؤول manages members only, never the owner. */
+      if (url.pathname === '/api/auth/users/role' && req.method === 'POST') {
+        const u = requireAuth(req, res); if (!u) return;
+        if (u.role !== 'owner') return sendJson(res, 403, { ok: false, error: 'تعيين المسؤولين للمالك فقط.' });
+        const auth = loadAuth();
+        const target = auth.users.find(x => x.email === email);
+        if (!target) return sendJson(res, 404, { ok: false, error: 'الحساب غير موجود.' });
+        if (target.role === 'owner') return sendJson(res, 403, { ok: false, error: 'حساب المالك ثابت ولا يتغير دوره.' });
+        target.role = b.role === 'manager' ? 'manager' : 'member';
+        saveAuth(auth);
+        const ws = loadWsFor(target); saveWorkspace(ws);
+        return sendJson(res, 200, { ok: true, user: publicUser(target) });
+      }
+      if (url.pathname === '/api/auth/users/delete' && req.method === 'POST') {
+        const u = requireAuth(req, res); if (!u) return;
+        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'حذف الحسابات للمالك والمسؤول فقط.' });
+        const auth = loadAuth();
+        const target = auth.users.find(x => x.email === email);
+        if (!target) return sendJson(res, 404, { ok: false, error: 'الحساب غير موجود.' });
+        if (target.role === 'owner') return sendJson(res, 403, { ok: false, error: 'لا يمكن حذف حساب المالك.' });
+        if (target.email === u.email) return sendJson(res, 403, { ok: false, error: 'لا يمكن حذف حسابك بنفسك.' });
+        if (u.role !== 'owner' && target.role === 'manager')
+          return sendJson(res, 403, { ok: false, error: 'حذف حساب مسؤول للمالك فقط.' });
+        auth.users = auth.users.filter(x => x.email !== email);
+        auth.sessions = auth.sessions.filter(x => x.email !== email);
+        saveAuth(auth);
+        return sendJson(res, 200, { ok: true });
       }
       if (url.pathname === '/api/auth/users' && req.method === 'POST') {
         const u = requireAuth(req, res); if (!u) return;
-        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'إنشاء حسابات التيم للمدير فقط.' });
+        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'إنشاء حسابات الفريق للمالك والمسؤول فقط.' });
         const name = String(b.name || '').trim().slice(0, 60);
         const role = b.role === 'manager' ? 'manager' : 'member';
+        if (role === 'manager' && u.role !== 'owner')
+          return sendJson(res, 403, { ok: false, error: 'تعيين مسؤول جديد للمالك فقط. يمكنك إنشاء حساب عضو.' });
         if (name.length < 2 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
           return sendJson(res, 400, { ok: false, error: 'اكتب اسم العضو وبريدًا صحيحًا.' });
-        if (pw.length < 8) return sendJson(res, 400, { ok: false, error: 'كلمة مرور العضو 8 أحرف على الأقل — سلّمها له ليغيّرها لاحقًا.' });
+        if (pw.length < 8) return sendJson(res, 400, { ok: false, error: 'كلمة مرور العضو 8 أحرف على الأقل. سلّمها إليه ليغيّرها لاحقًا.' });
         const auth = loadAuth();
         if (auth.users.some(x => x.email === email))
-          return sendJson(res, 409, { ok: false, error: 'هذا البريد عنده حساب أصلًا.' });
+          return sendJson(res, 409, { ok: false, error: 'يوجد حساب بهذا البريد من قبل.' });
         const salt = crypto.randomBytes(16).toString('hex');
         const user = { id: 'usr_' + crypto.randomBytes(6).toString('hex'), name, email,
           role, salt, hash: hashPw(pw, salt), createdAt: Date.now() };
@@ -759,12 +842,59 @@ const httpServer = http.createServer(async (req, res) => {
         const ws = loadWsFor(user); saveWorkspace(ws);
         return sendJson(res, 200, { ok: true, user: publicUser(user) });
       }
+      if (url.pathname === '/api/auth/users/features' && req.method === 'POST') {
+        const u = requireAuth(req, res); if (!u) return;
+        if (!isMgrRole(u.role)) return sendJson(res, 403, { ok: false, error: 'ضبط ميزات الحسابات للمالك والمسؤول فقط.' });
+        const auth = loadAuth();
+        const target = auth.users.find(x => x.email === email);
+        if (!target) return sendJson(res, 404, { ok: false, error: 'الحساب غير موجود.' });
+        if (target.role === 'owner' && u.role !== 'owner')
+          return sendJson(res, 403, { ok: false, error: 'لا يمكن تغيير ميزات حساب المالك.' });
+        const incoming = (b.features && typeof b.features === 'object') ? b.features : {};
+        if (typeof incoming.whiteLabel === 'boolean' && u.role !== 'owner')
+          return sendJson(res, 403, { ok: false, error: 'ميزة النسخة الخاصة للمالك فقط.' });
+        target.features = target.features || {};
+        FEATURE_KEYS.forEach(k => {
+          if (incoming[k] === null) delete target.features[k];
+          else if (typeof incoming[k] === 'boolean') target.features[k] = incoming[k];
+        });
+        saveAuth(auth);
+        return sendJson(res, 200, { ok: true, user: publicUser(target),
+          features: effectiveFeatures(loadWorkspace(), target) });
+      }
       return sendJson(res, 404, { ok: false, error: 'غير موجود.' });
+    }
+    /* FS-PLAN: upgrade page data + owner control of plan/limits. */
+    if (url.pathname === '/api/plan' && req.method === 'GET') {
+      const u = requireAuth(req, res); if (!u) return;
+      const ws = loadWsFor(u);
+      const usage = { projects: ws.projects.filter(x => !x.system).length,
+        users: loadAuth().users.length,
+        recordings: ws.projects.reduce((n, x) => n + recordingIds(x).size, 0),
+        tasks: ws.projects.reduce((n, x) => n + (x.tasks || []).length, 0) };
+      return sendJson(res, 200, { ok: true, plan: planOf(ws), presets: PLAN_PRESETS, usage });
+    }
+    if (url.pathname === '/api/plan' && req.method === 'POST') {
+      const u = requireAuth(req, res); if (!u) return;
+      if (u.role !== 'owner') return sendJson(res, 403, { ok: false, error: 'التحكم في الخطة والحدود للمالك فقط.' });
+      let body; try { body = await readBody(req, 64 * 1024); } catch (e) {
+        return sendJson(res, 413, { ok: false, error: 'الطلب كبير جدًا.' }); }
+      let b; try { b = JSON.parse(body.toString('utf-8') || '{}'); } catch (e) {
+        return sendJson(res, 400, { ok: false, error: 'بيانات غير صالحة.' }); }
+      const ws = loadWsFor(u);
+      const tier = b.tier === 'free' ? 'free' : 'pro';
+      const lim = b.limits || PLAN_PRESETS[tier];
+      if (lim.features) { lim.recording = !!lim.features.recording; lim.tasksReview = !!lim.features.tasksReview; }
+      ws.plan = normalisePlan({ tier, limits: lim });
+      const saved = saveWorkspace(ws);
+      return sendJson(res, 200, { ok: true, plan: planOf(saved) });
     }
     /* ---------- FS-BATCH2: Workspace + Files API (FS-AUTH gated) ---------- */
     if (url.pathname === '/api/workspace' && req.method === 'GET') {
       const u = requireAuth(req, res); if (!u) return;
-      return sendJson(res, 200, { ok: true, user: publicUser(u), workspace: redactWorkspace(loadWsFor(u), u.email) });
+      const ws0 = loadWsFor(u);
+      if (!requireFeature(req,res,u,ws0,'workspace','مساحات العمل')) return;
+      return sendJson(res, 200, { ok: true, user: publicUser(u), features: effectiveFeatures(ws0,u), workspace: redactWorkspace(ws0, u.email) });
     }
     if (url.pathname === '/api/workspace' && req.method === 'POST') {
       const u = requireAuth(req, res); if (!u) return;
@@ -779,7 +909,16 @@ const httpServer = http.createServer(async (req, res) => {
       const ws = { version: 1, projects: Array.isArray(parsed.projects) ? parsed.projects : (parsed.workspace && Array.isArray(parsed.workspace.projects) ? parsed.workspace.projects : []),
                    accounts: Array.isArray(parsed.accounts) ? parsed.accounts : (parsed.workspace && Array.isArray(parsed.workspace.accounts) ? parsed.workspace.accounts : []) };
       const email = u.email;
-      const guarded = guardWorkspaceSave(loadWsFor(u), ws, email);
+      const existingWs = loadWsFor(u);
+      const plan = planOf(existingWs);
+      if (plan.limits.projects > 0) {
+        const before = existingWs.projects.filter(x => !x.system).length;
+        const after = ws.projects.filter(x => x && !x.system).length;
+        if (after > plan.limits.projects && after > before)
+          return sendJson(res, 403, { ok: false, planRequired: true,
+            error: 'وصلت إلى حد المشاريع في الخطة المجانية (' + plan.limits.projects + '). اطلب الترقية إلى الخطة الاحترافية لإضافة مشاريع أكثر.' });
+      }
+      const guarded = guardWorkspaceSave(existingWs, ws, email);
       syncAuthAccount(guarded, u);
       const saved = saveWorkspace(guarded);
       return sendJson(res, 200, { ok: true, workspace: redactWorkspace(saved, email) });
@@ -796,8 +935,10 @@ const httpServer = http.createServer(async (req, res) => {
       const proj = ws.projects.find(x => x.id === reviewRoute[1]);
       if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
       const email = u.email;
+      if (!effectiveFeatures(ws,u).tasksReview)
+        return sendJson(res, 403, { ok: false, planRequired: true, error: 'مراجعة المهام متاحة في الخطة الاحترافية. اطلب الترقية لتفعيلها.' });
       if (!isSystemManager(ws, email) && !isProjectManager(proj, email))
-        return sendJson(res, 403, { ok: false, error: 'قسم مراجعة المدير خاص بالمدير والمسؤول فقط.' });
+        return sendJson(res, 403, { ok: false, error: 'قسم مراجعة المهام خاص بالمالك والمسؤول فقط.' });
       const perPerson = {};
       (proj.workSessions || []).forEach(w => {
         const k = w.email;
@@ -848,7 +989,7 @@ const httpServer = http.createServer(async (req, res) => {
       const now = Date.now(), act = String(b.action || '');
       const openSess = () => (proj.workSessions || []).find(w => w.email === email && w.state !== 'done');
       if (act === 'work-start') {
-        if (openSess()) return sendJson(res, 409, { ok: false, error: 'عندك جلسة عمل مفتوحة أصلًا في هذا المشروع.' });
+        if (openSess()) return sendJson(res, 409, { ok: false, error: 'لديك جلسة عمل مفتوحة من قبل في هذا المشروع.' });
         proj.workSessions = proj.workSessions || [];
         proj.workSessions.push({ id: 'ws' + now.toString(36) + crypto.randomBytes(3).toString('hex'),
           email, name, state: 'working', startedAt: now, endedAt: 0, workSec: 0, breakSec: 0, segStart: now });
@@ -858,10 +999,10 @@ const httpServer = http.createServer(async (req, res) => {
         if (!sess) return sendJson(res, 409, { ok: false, error: 'لا توجد جلسة عمل مفتوحة — ابدأ العمل أولًا.' });
         closeSegment(sess, now);
         if (act === 'work-break') { sess.state = 'break'; sess.segStart = now; logActivity(proj, 'work-break', 'استراحة', name, email); }
-        else if (act === 'work-resume') { sess.state = 'working'; sess.segStart = now; logActivity(proj, 'work-resumed', 'رجع للعمل', name, email); }
+        else if (act === 'work-resume') { sess.state = 'working'; sess.segStart = now; logActivity(proj, 'work-resumed', 'عاد إلى العمل', name, email); }
         else { sess.state = 'done'; sess.endedAt = now; logActivity(proj, 'work-finished', 'أنهى العمل (' + Math.round(sess.workSec / 60) + ' دقيقة عمل)', name, email); }
       } else if (act === 'announce') {
-        if (!mgr) return sendJson(res, 403, { ok: false, error: 'الإعلانات والتحديثات للمدير والمسؤول فقط.' });
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'الإعلانات والتحديثات للمالك والمسؤول فقط.' });
         const text = String(b.text || '').trim().slice(0, 2000);
         if (!text) return sendJson(res, 400, { ok: false, error: 'اكتب نص الإعلان.' });
         proj.announcements = proj.announcements || [];
@@ -869,14 +1010,14 @@ const httpServer = http.createServer(async (req, res) => {
           text, author: name, authorEmail: email, createdAt: now });
         logActivity(proj, 'announcement', text.slice(0, 120), name, email);
       } else if (act === 'edit-details') {
-        if (!mgr) return sendJson(res, 403, { ok: false, error: 'تعديل تفاصيل المشروع للمدير والمسؤول فقط.' });
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'تعديل تفاصيل المشروع للمالك والمسؤول فقط.' });
         if (typeof b.name === 'string' && b.name.trim().length >= 2) proj.name = b.name.trim().slice(0, 120);
         if (typeof b.description === 'string') proj.description = b.description.slice(0, 500);
         logActivity(proj, 'details', 'عدّل تفاصيل المشروع', name, email);
       } else if (act === 'task-assign') {
         const toEmail = String(b.assigneeEmail || '').trim().toLowerCase().slice(0, 120);
         if (toEmail && toEmail !== email && !mgr)
-          return sendJson(res, 403, { ok: false, error: 'إسناد مهمة لشخص آخر للمدير والمسؤول فقط.' });
+          return sendJson(res, 403, { ok: false, error: 'إسناد مهمة لشخص آخر للمالك والمسؤول فقط.' });
         const title = String(b.title || '').trim().slice(0, 200);
         if (title.length < 2) return sendJson(res, 400, { ok: false, error: 'اكتب عنوان المهمة.' });
         proj.tasks = proj.tasks || [];
@@ -932,11 +1073,13 @@ const httpServer = http.createServer(async (req, res) => {
           workSec: t.workSec || 0, breakSec: t.breakSec || 0, progress: t.progress,
           notes: String(b.submitNotes || t.notes || '').slice(0, 4000), files, links, review: null };
         t.status = t.progress >= 100 ? 'done' : 'doing';
-        logActivity(proj, 'task-submitted', 'ثبّت مهمة للمراجعة: ' + t.title + ' (' + t.progress + '٪، ' + Math.round((t.workSec || 0) / 60) + ' دقيقة)', name, email);
+        logActivity(proj, 'task-submitted', 'أرسل مهمة للمراجعة: ' + t.title + ' (' + t.progress + '٪، ' + Math.round((t.workSec || 0) / 60) + ' دقيقة)', name, email);
       } else if (act === 'task-review') {
-        if (!mgr) return sendJson(res, 403, { ok: false, error: 'مراجعة المهام للمدير والمسؤول فقط.' });
+        if (!effectiveFeatures(ws,u).tasksReview)
+          return sendJson(res, 403, { ok: false, planRequired: true, error: 'مراجعة المهام متاحة في الخطة الاحترافية. اطلب الترقية لتفعيلها.' });
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'مراجعة المهام للمالك والمسؤول فقط.' });
         const t = (proj.tasks || []).find(x => x.id === String(b.taskId || ''));
-        if (!t || !t.submission) return sendJson(res, 404, { ok: false, error: 'لا توجد مهمة مثبّتة للمراجعة.' });
+        if (!t || !t.submission) return sendJson(res, 404, { ok: false, error: 'لا توجد مهمة مرسلة للمراجعة.' });
         const decision = b.decision === 'approved' ? 'approved' : b.decision === 'changes-requested' ? 'changes-requested' : '';
         if (!decision) return sendJson(res, 400, { ok: false, error: 'اختر اعتماد أو طلب تعديل.' });
         t.submission.status = decision;
@@ -948,7 +1091,7 @@ const httpServer = http.createServer(async (req, res) => {
         else { t.status = 'doing'; t.timerState = 'idle'; t.segStart = 0; }
         logActivity(proj, 'task-reviewed', (decision === 'approved' ? 'اعتمد مهمة: ' : 'طلب تعديل مهمة: ') + t.title, name, email);
       } else if (act === 'project-complete') {
-        if (!mgr) return sendJson(res, 403, { ok: false, error: 'إكمال/تسليم/أرشفة المشروع للمدير والمسؤول فقط.' });
+        if (!mgr) return sendJson(res, 403, { ok: false, error: 'إكمال/تسليم/أرشفة المشروع للمالك والمسؤول فقط.' });
         const st = ['complete', 'delivered', 'archived', 'active'].includes(b.status) ? b.status : '';
         if (!st) return sendJson(res, 400, { ok: false, error: 'اختر حالة المشروع.' });
         proj.status = st;
@@ -981,7 +1124,7 @@ const httpServer = http.createServer(async (req, res) => {
       const fileKind = parts.fields.kind === 'recording' ? 'recording' : '';
       if (!validId(projectId)) return sendJson(res, 400, { ok: false, error: 'معرّف المشروع غير صالح.' });
       if (!parts.file || !parts.file.data || parts.file.data.length === 0) {
-        return sendJson(res, 400, { ok: false, error: 'لم يصل أي ملف — جرّب مرة ثانية.' });
+        return sendJson(res, 400, { ok: false, error: 'لم يصل أي ملف — حاول مرة أخرى.' });
       }
       const origName = safeFileName(parts.file.filename);
       const ext = path.extname(origName).toLowerCase();
@@ -993,15 +1136,17 @@ const httpServer = http.createServer(async (req, res) => {
         return sendJson(res, 400, { ok: false, error: 'نوع الملف غير مسموح: ' + (ext || 'بدون امتداد') + ' — المسموح: صور، PDF، Word، Excel، PowerPoint، نص، ZIP. الملفات التنفيذية (.exe وغيرها) محظورة.' });
       }
       const ws = loadWsFor(u);
+      if ((fileKind === 'recording' || /^recording-.*\.(webm|mp4)$/i.test(origName)) && !effectiveFeatures(ws,u).recording)
+        return sendJson(res, 403, { ok: false, planRequired: true, error: 'تسجيل الاجتماعات متاح في الخطة الاحترافية. اطلب الترقية لتفعيله.' });
       let proj = ws.projects.find(x => x.id === projectId);
       if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
       if (!visibleProject(ws, proj, u.email) && !(proj.system && isMgrRole(u.role)))
         return sendJson(res, 403, { ok: false, error: 'هذا المشروع ليس من مشاريعك.' });
       if (proj.files.length >= MAX_FILES_PER_PROJECT) {
-        return sendJson(res, 413, { ok: false, error: 'وصل المشروع للحد الأقصى: 20 ملفًا. احذف ملفًا قديمًا حتى تضيف جديدًا.' });
+        return sendJson(res, 413, { ok: false, error: 'وصل المشروع للحد الأقصى: 20 ملفًا. احذف ملفًا قديمًا لإضافة ملف جديد.' });
       }
       if (projectBytes(ws, projectId) + parts.file.data.length > MAX_PROJECT_BYTES) {
-        return sendJson(res, 413, { ok: false, error: 'وصل المشروع للحد الأقصى: 50MB إجمالي. احذف ملفات قديمة حتى تضيف جديدًا.' });
+        return sendJson(res, 413, { ok: false, error: 'وصل المشروع للحد الأقصى: 50MB إجمالي. احذف ملفات قديمة لإضافة ملف جديد.' });
       }
       const fileId = 'f' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
       const storedName = fileId + '-' + origName;
@@ -1033,7 +1178,7 @@ const httpServer = http.createServer(async (req, res) => {
       const dir = path.join(UPLOADS_DIR, proj.id);
       let diskName = null;
       try { diskName = fs.readdirSync(dir).find(n => n.startsWith(fileId + '-')); } catch (e) {}
-      if (!diskName) return sendJson(res, 404, { ok: false, error: 'ملف الملف مفقود من السيرفر — قد يكون ضاع عند إعادة النشر (التخزين مؤقت).' });
+      if (!diskName) return sendJson(res, 404, { ok: false, error: 'الملف غير موجود على الخادم. قد يكون فُقد عند إعادة النشر (التخزين مؤقت).' });
       const filePath = path.join(dir, diskName);
       const ext = path.extname(found.name).toLowerCase();
       const mime = ALLOWED_EXTS[ext] || 'application/octet-stream';
@@ -1204,6 +1349,7 @@ function transferHostIfNeeded(roomCode) {
  * that is a later phase, NOT Batch 1. Full rooms send the joiner to the
  * waiting room with a "room full" message instead of letting them in. */
 const MAX_PARTICIPANTS = 10;
+function planParticipants() { try { return Math.min(MAX_PARTICIPANTS, planOf(loadWorkspace()).limits.participants); } catch (e) { return MAX_PARTICIPANTS; } }
 function memberCount(room) {
   let n = 0;
   for (const p of room.members.values()) if (p.role !== 'companion') n++;
@@ -1229,7 +1375,7 @@ wss.on('connection', (ws, req) => {
     if (!room) return;
     const w = room.waiting.get(waitId);
     if (!w) return;
-    if (memberCount(room) >= MAX_PARTICIPANTS) {
+    if (memberCount(room) >= planParticipants()) {
       // No free slot yet — keep them waiting, tell the host why.
       sendTo(roomCode, peerId, { type: 'admit-failed', message: 'الغرفة ممتلئة (' + MAX_PARTICIPANTS + '/' + MAX_PARTICIPANTS + ') — لا يوجد مكان فارغ بعد. انتظر حتى يخرج أحد ثم اقبل الطلب.' });
       return;
@@ -1310,7 +1456,7 @@ wss.on('connection', (ws, req) => {
       email = String(msg.email || '').slice(0, 120);
       if (!rc) { ws.send(JSON.stringify({ type: 'error', message: 'رمز الغرفة مفقود' })); return; }
       if (!joinAllowed(ip, rc)) {
-        ws.send(JSON.stringify({ type: 'error', code: 'rate-limited', message: 'محاولات دخول كثيرة على هاي الغرفة — انتظر دقيقة وحاول مرة ثانية.' }));
+        ws.send(JSON.stringify({ type: 'error', code: 'rate-limited', message: 'محاولات دخول كثيرة إلى هذه الغرفة. انتظر دقيقة وحاول مرة أخرى.' }));
         return;
       }
       const room = rooms.get(rc);
@@ -1343,7 +1489,7 @@ wss.on('connection', (ws, req) => {
       // attempts'. (Guessing codes for rooms that are not full is still
       // limited below, so brute-force protection is unchanged.)
       const existingRoom = rooms.get(roomCode);
-      if (existingRoom && role !== 'companion' && memberCount(existingRoom) >= MAX_PARTICIPANTS) {
+      if (existingRoom && role !== 'companion' && memberCount(existingRoom) >= planParticipants()) {
         color = COLORS[(existingRoom.members.size + existingRoom.waiting.size) % COLORS.length];
         inWaiting = true;
         existingRoom.waiting.set(peerId, { id: peerId, ws, name, email, color, role, mic: false, hand: false, inWaiting: true });
@@ -1356,7 +1502,7 @@ wss.on('connection', (ws, req) => {
       // consume a join-attempt slot — they are the same user re-connecting,
       // not a new joiner, and they cannot become host or admit anyone.
       if (role !== 'companion' && !joinAllowed(ip, roomCode)) {
-        ws.send(JSON.stringify({ type: 'error', code: 'rate-limited', message: 'محاولات دخول كثيرة على هاي الغرفة — انتظر دقيقة وحاول مرة ثانية.' }));
+        ws.send(JSON.stringify({ type: 'error', code: 'rate-limited', message: 'محاولات دخول كثيرة إلى هذه الغرفة. انتظر دقيقة وحاول مرة أخرى.' }));
         return;
       }
       const room = getRoom(roomCode);
@@ -1405,6 +1551,14 @@ wss.on('connection', (ws, req) => {
     // track-info / renegotiate / cam-state / screen-state / mic-state /
     // hand / reaction.
     const relayKind = msg.type || msg.kind;
+    if (['pointer', 'pointer-click', 'draw', 'draw-clear'].includes(relayKind) && email) {
+      const acct = loadAuth().users.find(x => x.email === String(email).toLowerCase());
+      if (acct && !effectiveFeatures(loadWorkspace(), acct).pointer) {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'feature-restricted', feature: 'pointer',
+          message: 'ميزة المؤشر والنقر غير مفعّلة لحسابك. اطلب من المالك تفعيلها أو اطلب الترقية.' }));
+        return;
+      }
+    }
     if (['pointer', 'pointer-click', 'draw', 'draw-clear', 'chat', 'control-request', 'control-response', 'control-stop', 'screen-state', 'cam-state', 'mic-state', 'hand', 'reaction', 'track-info', 'renegotiate-request', 'file-shared', 'file-deleted', 'office-move', 'recording-state'].includes(relayKind)) {
       // Remember mic/hand state so presence lists stay truthful.
       if (relayKind === 'mic-state') { me.mic = !!msg.mic && !msg.muted; me.muted = !!msg.muted; }
