@@ -12,12 +12,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=20261221-navorg1">
-  <link rel="stylesheet" href="office-photo.css?v=20261221-navorg1">
-  <link rel="stylesheet" href="office-map.css?v=20261221-navorg1">
-  <link rel="stylesheet" href="admin.css?v=20261221-navorg1">
-  <link rel="stylesheet" href="project-room.css?v=20261221-navorg1">
-  <link rel="stylesheet" href="nav-organize.css?v=20261221-navorg1">
+  <link rel="stylesheet" href="style.css?v=20261222-ptrfix1">
+  <link rel="stylesheet" href="office-photo.css?v=20261222-ptrfix1">
+  <link rel="stylesheet" href="office-map.css?v=20261222-ptrfix1">
+  <link rel="stylesheet" href="admin.css?v=20261222-ptrfix1">
+  <link rel="stylesheet" href="project-room.css?v=20261222-ptrfix1">
+  <link rel="stylesheet" href="nav-organize.css?v=20261222-ptrfix1">
 </head>
 <body data-screen="landing">
 <div class="wrap">
@@ -385,10 +385,11 @@
             <p data-i18n="mtg.mineText">شاشتك تُبث مباشرة لكل من في الغرفة — معاينتها الصغيرة في الشريط تحت المسرح، وتختفي تمامًا عند إيقاف المشاركة.</p>
           </div>
 
+          <div class="ptr-hint hidden" id="ptrHint">👆 انقر على الشاشة للتأشير — زميلك يشوف اسمك ومكان نقرتك</div>
           <div class="share-wait" id="shareWait">
             <div class="sw-title" id="shareWaitTitle" data-i18n="mtg.waitTitle">بانتظار وصول مشاركة الشاشة…</div>
             <p id="shareWaitText"></p>
-            <button class="pill-btn gold" id="shareWaitBtn" type="button" data-i18n="mtg.waitBtn">حاول مرة ثانية</button>
+            <button class="pill-btn gold" id="shareWaitBtn" type="button" data-i18n="mtg.waitBtn">حاول مرة ثانية</button> <button class="pill-btn" id="repairBtn2" type="button">إصلاح الاتصال</button>
           </div>
         </div>
 
@@ -463,7 +464,7 @@
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="4.5"/><path d="M12 7v3"/></svg></span>
             <span data-i18n="tb.ctrl">اطلب التحكم</span>
           </button>
-          <button class="tbtn secondary" id="recordBtn" type="button" aria-pressed="false">
+          <button class="tbtn core rec-btn" id="recordBtn" title="تسجيل الاجتماع (للمدير/المضيف) — ينحفظ بتبويب الاجتماعات بالمشروع" type="button" aria-pressed="false">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="#e5484d" stroke="none"/></svg></span>
             <span id="recordBtnLabel">تسجيل</span>
           </button>
@@ -476,6 +477,7 @@
             <span data-i18n="tb.popout">نافذة عائمة</span>
           </button>
           <span class="sep" aria-hidden="true"></span>
+          <button class="tbtn secondary" id="repairBtn" type="button" title="إصلاح الاتصال بدون مغادرة الاجتماع"><span class="ic">🛠</span><span>إصلاح الاتصال</span></button>
           <button class="tbtn core danger" id="endBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg></span>
             <span data-i18n="tb.leave">مغادرة</span>
@@ -676,13 +678,13 @@ wire("barToggleBottom","bottom","barEdgeBottom");
 new MutationObserver(function(){labels();arm();}).observe(document.body,{attributes:true,attributeFilter:["data-screen"]});
 labels();arm();
 })();</script>
-  <script src="brand.js?v=20261221-navorg1"></script>
-  <script src="i18n.js?v=20261221-navorg1"></script>
-  <script src="app.js?v=20261221-navorg1"></script>
-  <script src="office-map.js?v=20261221-navorg1"></script>
-  <script src="workspace.js?v=20261221-navorg1"></script>
-  <script src="admin.js?v=20261221-navorg1"></script>
-  <script src="project-room.js?v=20261221-navorg1"></script>
-  <script src="nav-organize.js?v=20261221-navorg1"></script>
+  <script src="brand.js?v=20261222-ptrfix1"></script>
+  <script src="i18n.js?v=20261222-ptrfix1"></script>
+  <script src="app.js?v=20261222-ptrfix1"></script>
+  <script src="office-map.js?v=20261222-ptrfix1"></script>
+  <script src="workspace.js?v=20261222-ptrfix1"></script>
+  <script src="admin.js?v=20261222-ptrfix1"></script>
+  <script src="project-room.js?v=20261222-ptrfix1"></script>
+  <script src="nav-organize.js?v=20261222-ptrfix1"></script>
 </body>
 </html>

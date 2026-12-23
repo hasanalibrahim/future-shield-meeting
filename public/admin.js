@@ -508,14 +508,14 @@
     recorder.onstop = saveRecording;
     recorder.start(1000);
     recIndicator(true, identity().name);
-    var lbl = $("recordBtnLabel"); if (lbl) lbl.textContent = L("إيقاف التسجيل", "Stop recording");
+    var lbl = $("recordBtnLabel"); if (lbl) lbl.textContent = L("⏺ إيقاف 0:00", "⏺ Stop 0:00"); var _rb2 = $("recordBtn"); if (_rb2) _rb2.classList.add("recording");
     var rb = $("recordBtn"); if (rb) rb.setAttribute("aria-pressed", "true");
     try { if (window.FSM && FSM.roomSend) FSM.roomSend({ type: "recording-state", recording: true, by: identity().name }); } catch(e){}
     try { if (window.FSM && FSM.addSystemMsg) FSM.addSystemMsg(L("بدأ التسجيل — يظهر مؤشر أحمر لكل الحاضرين.", "Recording started — a red indicator shows to everyone.")); } catch(e){}
     recTimer = setInterval(function(){
       var t = $("fsmRecTime");
       var sec = Math.floor((Date.now() - recStartedAt) / 1000);
-      if (t) t.textContent = Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2);
+      var _mm = Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2); if (t) t.textContent = _mm; var _rl = $("recordBtnLabel"); if (_rl) _rl.textContent = L("⏺ إيقاف ", "⏺ Stop ") + _mm;
       var bytes = recChunks.reduce(function(n, c){ return n + c.size; }, 0);
       if (bytes > 38 * 1024 * 1024){ toast(L("وصل التسجيل لحد الحجم — يُوقف ويُحفظ الآن.", "Recording reached the size cap — stopping and saving now.")); stopRecording(); }
     }, 1000);
@@ -525,10 +525,40 @@
     var r = recorder; recorder = null;
     clearInterval(recTimer); cancelAnimationFrame(recDraw);
     recIndicator(false);
-    var lbl = $("recordBtnLabel"); if (lbl) lbl.textContent = L("تسجيل", "Record");
+    var lbl = $("recordBtnLabel"); if (lbl) lbl.textContent = L("تسجيل", "Record"); var _rb3 = $("recordBtn"); if (_rb3) _rb3.classList.remove("recording");
     var rb = $("recordBtn"); if (rb) rb.setAttribute("aria-pressed", "false");
     try { if (window.FSM && FSM.roomSend) FSM.roomSend({ type: "recording-state", recording: false, by: identity().name }); } catch(e){}
     try { r.stop(); } catch(e){}
+  }
+  function savedToast(pid){
+    var old = $("fsmRecSaved"); if (old) old.remove();
+    var isGeneral = !pid || pid === "general";
+    var el = document.createElement("div"); el.id = "fsmRecSaved"; el.className = "adm-rec-saved";
+    el.innerHTML = "<b>" + esc(L("انحفظ التسجيل ✓", "Recording saved ✓")) + "</b> " +
+      esc(isGeneral ? L("في «التسجيلات العامة» بقسم مساحات العمل.", "In General recordings in Workspaces.")
+                    : L("داخل المشروع، تبويب «الاجتماعات».", "Inside the project, Meetings tab.")) +
+      ' <button class="mini-btn" type="button" id="fsmRecOpen">' + esc(L("افتح التسجيل", "Open recording")) + "</button>" +
+      ' <button class="mini-btn" type="button" id="fsmRecClose">✕</button>';
+    document.body.appendChild(el);
+    $("fsmRecClose").addEventListener("click", function(){ el.remove(); });
+    $("fsmRecOpen").addEventListener("click", function(){
+      el.remove();
+      var go = function(){
+        var w = ws();
+        if (w && w.openProject) w.openProject(pid);
+        setTimeout(function(){
+          var tab = document.querySelector('[data-tab="meetings"]'); if (tab) tab.click();
+          renderMeetings();
+          var rec = document.querySelector(".adm-recording");
+          if (rec) rec.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 350);
+      };
+      if (document.body.getAttribute("data-screen") === "meeting" && window.FSM && FSM.leaveRoom)
+        FSM.leaveRoom({ returnTo: "project", returnProjectId: pid, then: go });
+      else go();
+      setTimeout(go, 900);
+    });
+    setTimeout(function(){ if (el.parentNode) el.remove(); }, 30000);
   }
   function saveRecording(){
     var type = (recChunks[0] && recChunks[0].type) || "video/webm";
@@ -564,7 +594,7 @@
           entry.files = (entry.files || []).concat([{ id: j.file.id, name: j.file.name, uploader: identity().name }]);
         p.updatedAt = Date.now(); save(); renderMeetings();
       }
-      toast(L("حُفظ التسجيل داخل المشروع — تجده في تبويب الاجتماعات مع التشغيل والتنزيل.", "Recording saved inside the project — find it in the Meetings tab with playback & download."));
+      savedToast(pid);
     }).catch(function(){
       toast(L("تعذر حفظ التسجيل على السيرفر (قد يكون الحجم أو التخزين المؤقت) — جرّب تسجيلًا أقصر.", "Could not save the recording on the server (size or temporary storage) — try a shorter recording."));
     });

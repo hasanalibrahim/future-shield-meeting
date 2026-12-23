@@ -2592,6 +2592,7 @@
     if (zt) zt.classList.toggle("show", !!remoteShareStream);
     var xb = $("expandStageBtn");
     if (xb) xb.classList.toggle("show", !!(remoteShareStream || shareStream));
+    var _ph = $("ptrHint"); if (_ph) _ph.classList.toggle("hidden", !remoteShareStream);
     updatePresenterPanel();
     layoutPointers();
   }
@@ -3139,9 +3140,8 @@
       return;
     }
     if (d.type === "ping"){
-      var pingHost = pointerHost();
-      var pingRect = videoRectIn(pingHost.box, pingHost.video);
-      spawnPingPx(pingHost.box, pingRect.left + (d.x || 0) * pingRect.width, pingRect.top + (d.y || 0) * pingRect.height, "blue");
+      showRemotePointer({ from: d.from, name: d.name, x: d.x, y: d.y });
+      alertPointer(d.name || "مشارك", d.x, d.y, true);
       relayToOtherPeers(d, fromPeerId);
       return;
     }
@@ -3573,7 +3573,7 @@
       return;
     }
     if (d.type === "pointer-click"){
-      handleRoomData({ type: "ping", from: d.cid || d.from, x: d.x, y: d.y, code: roomCode });
+      handleRoomData({ type: "ping", from: d.cid || d.from, name: d.fromName || d.name || "مشارك", x: d.x, y: d.y, code: roomCode });
       return;
     }
     if (d.type === "renegotiate-request"){
@@ -3702,17 +3702,46 @@
     outStreams[key] = stream.id;
     var pc = newPeerConn(key);
     stream.getTracks().forEach(function(t){ try { pc.addTrack(t, stream); } catch(e){} });
+    try {
+      var nPeers = Math.max(1, Object.keys(peers).length);
+      var cap = kind === "share" ? (nPeers <= 2 ? 2500000 : nPeers <= 4 ? 1500000 : 800000)
+              : kind === "cam" ? (nPeers <= 2 ? 900000 : 450000) : 64000;
+      pc.getSenders().forEach(function(sn){
+        if (!sn.track) return;
+        var prm = sn.getParameters(); if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+        prm.encodings[0].maxBitrate = cap;
+        if (kind === "share") prm.degradationPreference = "maintain-resolution";
+        sn.setParameters(prm).catch(function(){});
+      });
+    } catch(e){}
+    pc._tries = (existing && existing._tries) || 0;
+    pc._watch = setTimeout(function(){
+      if (sigConns[key] !== pc) return;
+      if (pc.connectionState !== "connected" && pc._tries < 3){
+        pc._tries++;
+        var cur = localStreamFor(kind);
+        if (cur && peers[peerId]) startOutgoing(peerId, cur, kind, true);
+      }
+    }, 6000);
     pc.onicecandidate = function(ev){
       if (ev.candidate) sendSignal(peerId, kind, "ice", { candidate: ev.candidate.toJSON(), flow: "offer" });
     };
     pc.onconnectionstatechange = function(){
       if (sigConns[key] !== pc) return;
+      if (pc.connectionState === "disconnected"){
+        setTimeout(function(){
+          if (sigConns[key] !== pc || pc.connectionState === "connected") return;
+          pc.createOffer({ iceRestart: true }).then(function(o){ return pc.setLocalDescription(o); })
+            .then(function(){ sendSignal(peerId, kind, "offer", { sdp: pc.localDescription }); })
+            .catch(function(){ var cur = localStreamFor(kind); if (cur && peers[peerId]) startOutgoing(peerId, cur, kind, true); });
+        }, 2500);
+      }
       if (pc.connectionState === "failed"){
         closeSig(key);
         setTimeout(function(){
           var cur = localStreamFor(kind);
-          if (cur && cur.id === stream.id && peers[peerId]) startOutgoing(peerId, cur, kind, true);
-        }, 1800);
+          if (cur && peers[peerId]) startOutgoing(peerId, cur, kind, true);
+        }, 900);
       }
     };
     pc.createOffer().then(function(offer){
@@ -3750,11 +3779,9 @@
         attachRemoteStream(d.from, d.kind, stream, d.name);
       };
       pc.onconnectionstatechange = function(){
-        if (pc.connectionState === "failed"){
-          if (remoteSrc[d.kind] === d.from) clearRemoteKind(d.kind);
+        if (pc.connectionState === "failed" || pc.connectionState === "disconnected"){
+          if (d.kind === "share" && remoteSrc.share === d.from) clearRemoteKind("share", d.from);
           maybeAutoWant(d.kind, d.from);
-        } else if (pc.connectionState === "closed" && remoteSrc[d.kind] === d.from){
-          clearRemoteKind(d.kind);
         }
       };
       pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){
@@ -3931,7 +3958,7 @@
       if (tile){
         if (kind === 'cam'){ tile.camStream = null; tile.videoEl.srcObject = null; tile.el.classList.add('audio-only'); }
         if (kind === 'mic'){ tile.micStream = null; if (tile.audioEl) tile.audioEl.srcObject = null; if (peerAnalysers[fromId]) delete peerAnalysers[fromId]; }
-        if (!tile.camStream && !tile.micStream) removeRemoteTile(fromId);
+        /* keep tile (avatar) so images don't vanish; removed on peer-left */
       } else if (kind === 'mic'){ remoteSrc.mic = ''; }
       if (kind === 'cam' && remoteSrc.cam === fromId) remoteSrc.cam = '';
     }
@@ -4604,6 +4631,47 @@
       chip.classList.add("show");
     } else { chip._key = ""; chip.textContent = ""; chip.classList.remove("show"); }
   }
+  var _ptrAlertAt = 0;
+  function alertPointer(name, nx, ny, isClick){
+    if (!shareStream) return;
+    var panel = $("presenterPanel");
+    if (panel){
+      panel.classList.remove("hidden", "collapsed");
+      panel.classList.add("presenter-large", "ptr-alert");
+      panel.style.width = "min(500px,calc(100vw - 24px))";
+      clearTimeout(panel._ptrAlertT);
+      panel._ptrAlertT = setTimeout(function(){ panel.classList.remove("ptr-alert"); }, 4000);
+    }
+    var chip = $("presenterPtrWho");
+    if (chip){ chip.textContent = "\u{1F449} " + name + " يؤشر هنا"; chip.classList.add("show", "ptr-badge"); }
+    var h = pointerHost();
+    if (h.box){
+      var r = videoRectIn(h.box, h.video);
+      var px = r.left + Math.max(0,Math.min(1,nx||0)) * r.width;
+      var py = r.top + Math.max(0,Math.min(1,ny||0)) * r.height;
+      spawnPingPx(h.box, px, py, "blue big");
+      var fr = document.createElement("div"); fr.className = "ptr-frame";
+      fr.style.left = px + "px"; fr.style.top = py + "px";
+      h.box.appendChild(fr); setTimeout(function(){ fr.remove(); }, 2600);
+    }
+    var now = Date.now();
+    if (isClick && now - _ptrAlertAt > 2500){
+      _ptrAlertAt = now;
+      try {
+        if (typeof soundsEnabled === "undefined" || soundsEnabled){
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC){ var ac = alertPointer._ac || (alertPointer._ac = new AC());
+            if (ac.state === "suspended") ac.resume();
+            var o = ac.createOscillator(), g = ac.createGain();
+            o.frequency.value = 880; g.gain.setValueAtTime(0.06, ac.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.35);
+            o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.36); }
+        }
+      } catch(e){}
+      showToast(name + " يؤشر على شاشتك — شوف النافذة الجانبية");
+    }
+    layoutPointers();
+  }
   function hideRemotePointer(key){
     var el = remotePointers[key];
     if (el){ clearTimeout(el._hideT); el.classList.remove("show"); }
@@ -4631,6 +4699,7 @@
        even when the presenter window is collapsed (pointer then sits
        on the share tile). */
     presenterPtrChip(d.name || "زميلك", key);
+    if (shareStream && !showRemotePointer._alerted){ showRemotePointer._alerted = 1; alertPointer(d.name || "زميلك", d.x, d.y, false); setTimeout(function(){ showRemotePointer._alerted = 0; }, 8000); }
     clearTimeout(el._hideT);
     el._hideT = setTimeout(function(){ hideRemotePointer(key); }, 6000);
     /* FS-ORGANIZE: the legacy single #matePtr used to mirror the latest
@@ -4775,6 +4844,21 @@
     showTag._t = setTimeout(function(){ stageTag.classList.remove("show"); }, 2600);
   }
 
+  /* FS-REPAIR: reconnect media in same room/code, no leaving; chat/presence preserved */
+  function repairConnection(){
+    Object.keys(sigConns).forEach(function(k){ closeSig(k); });
+    Object.keys(peers).forEach(function(id){
+      if (shareStream) startOutgoing(id, shareStream, "share", true);
+      if (camStream) startOutgoing(id, camStream, "cam", true);
+      if (micStream && micOn) startOutgoing(id, micStream, "mic", true);
+      ["share","cam","mic"].forEach(function(k){ roomSend({ type: "want", kind: k, to: id }); });
+    });
+    announcePresence();
+    showToast("جاري إصلاح الاتصال داخل نفس الاجتماع — بدون مغادرة");
+    say("إصلاح الاتصال: أعدنا ربط الشاشة والكاميرا والمايك داخل نفس الغرفة والرمز، والمحادثة والحضور بقيا كما هما.");
+  }
+  ["repairBtn","repairBtn2"].forEach(function(id){ var b = $(id); if (b) b.addEventListener("click", repairConnection); });
+
   /* ---------- screen share ---------- */
   function startShare(){
     if (isCompanion){ say(fsmT("mtg.s_companionView", "النافذة المرافقة للمشاهدة فقط — شارك شاشتك من النافذة الرئيسية للاجتماع.")); return; }
@@ -4786,7 +4870,8 @@
     say(fsmT("mtg.s_shareReq", "جاري طلب إذن مشاركة الشاشة… اختر الشاشة أو النافذة من نافذة المتصفح التي تظهر الآن."));
     $("shareBtnLabel").textContent = fsmT("tb.shareReq", "جاري الطلب…");
     var req;
-    try { req = navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); }
+    if (shareStream && shareStream.getVideoTracks().every(function(t){ return t.readyState === "ended"; })) stopShare();
+    try { req = navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }, audio: false }); }
     catch(err){
       $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
       mediaFail("share", "مشاركة الشاشة", err);
@@ -4804,7 +4889,7 @@
       announcePresence();
       showTag("أنت مباشر — مشاركة الشاشة تعمل");
       say(fsmT("mtg.s_shareLive", "أنت مباشر الآن — تشارك شاشتك فعليًا، وشاشتك تصل الآن لكل من في الغرفة نفسها من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة حتى تأشّر عندهم في المكان نفسه."));
-      var track = stream.getVideoTracks()[0];
+      var track = stream.getVideoTracks()[0]; if (track) { try { track.contentHint = "detail"; } catch(e){} }
       if (track) track.addEventListener("ended", stopShare);
     }).catch(function(err){
       $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
@@ -4818,7 +4903,11 @@
     $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
     $("shareBtn").classList.remove("active");
     $("hostState").textContent = "متصل من هذا الجهاز";
+    Object.keys(remotePointers).forEach(function(k){ hideRemotePointer(k); });
+    presenterPtrChip(null);
     updateMediaState();
+    Object.keys(remotePeers).forEach(function(id){ var t = remotePeers[id];
+      if (t && t.camStream && t.videoEl){ t.videoEl.srcObject = t.camStream; var pp = t.videoEl.play(); if (pp && pp.catch) pp.catch(function(){}); } });
     announcePresence();
   }
   $("shareBtn").addEventListener("click", function(){ shareStream ? stopShare() : startShare(); });
@@ -4827,7 +4916,7 @@
     if (shareWaitPeer){
       wantLog["share|" + shareWaitPeer] = { n: 0, at: 0 };
       roomSend({ type: "want", kind: "share", to: shareWaitPeer });
-      say(fsmT("mtg.s_shareAsk", "طلبنا من زميلك إعادة إرسال شاشته — إذا لم تصل خلال ثوانٍ، اطلب منه إيقاف المشاركة وإعادة تشغيلها."));
+      say(fsmT("mtg.s_shareAsk", "طلبنا إعادة إرسال الشاشة — إذا لم تصل خلال ثوانٍ اضغط «إصلاح الاتصال» بدون مغادرة الاجتماع."));
     }
   });
   /* Copy helpers for the alone-in-room invite card. */
@@ -5289,8 +5378,10 @@
     if (drawOn){
       drawing = true; lastX = pos.x; lastY = pos.y;
       ctx.fillStyle = "#e3c878"; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, 7); ctx.fill();
-    } else if (roomCode && pointerOn && !(shareStream && !remoteShareStream)){
-      pingOnSurface(stageInner, remoteShareStream ? $("remoteVideo") : null, pos);
+    } else if (roomCode && remoteShareStream){
+      if (!pointerOn) setPointer(true);
+      pingOnSurface(stageInner, $("remoteVideo"), pos);
+      pointOnSurface(stageInner, $("remoteVideo"), pos);
       showTag("أشرت هنا — زميلك يشوف الوميض بنفس المكان");
     }
     if (controlGranted) spawnPing(pos.nx, pos.ny, "red");
@@ -5425,7 +5516,7 @@
   /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are
      built from the real toolbar buttons (icon + label cloned), so the sheet
      always matches the toolbar; tapping one clicks the real button. */
-  var MORE_BTNS = ["drawBtn", "clearBtn", "mirrorBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "recordBtn", "managerBtn", "popoutBtn"];
+  var MORE_BTNS = ["drawBtn", "clearBtn", "mirrorBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "repairBtn", "managerBtn", "popoutBtn"];
   function buildMoreSheet(){
     var grid = $("moreGrid"); if (!grid) return;
     grid.innerHTML = "";

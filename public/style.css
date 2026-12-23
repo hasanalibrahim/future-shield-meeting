@@ -1628,3 +1628,16 @@ body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
   .tbtn > span:last-child{font-size:.68rem;padding:1px 6px}
   .tile .mic-ic{width:21px;height:21px}
 }
+
+/* FS-PTR-ALERT + REC discoverability 2026-12-22 */
+.ptr-hint{position:absolute;inset-inline-start:14px;bottom:14px;z-index:46;background:rgba(10,16,28,.88);color:#fff;border:1px solid var(--gold);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:700;pointer-events:none}
+.ptr-hint.hidden{display:none}
+.ping.big{width:26px;height:26px;border-width:4px}
+.ptr-frame{position:absolute;width:120px;height:76px;transform:translate(-50%,-50%);border:3px solid var(--gold);border-radius:12px;box-shadow:0 0 0 4px rgba(227,200,120,.35);pointer-events:none;z-index:44;animation:ptrFrame 1.3s ease-in-out 2}
+@keyframes ptrFrame{0%,100%{opacity:1}50%{opacity:.35}}
+.presenter-panel.ptr-alert{outline:3px solid var(--gold);box-shadow:0 0 0 6px rgba(227,200,120,.35),0 18px 50px rgba(0,0,0,.55)}
+.presenter-ptr-who.ptr-badge{background:var(--gold);color:#1a1405;font-weight:800;border-radius:999px;padding:3px 10px}
+.remote-ptr .head{width:30px;height:30px}
+.remote-ptr .tag{font-size:13px;font-weight:800}
+.rec-btn.recording{background:#e5484d!important;color:#fff!important}
+.adm-rec-saved{position:fixed;inset-inline:16px;bottom:96px;z-index:400;background:#12233d;color:#fff;border:1.5px solid var(--gold,#c9a227);border-radius:16px;padding:14px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:15px}
