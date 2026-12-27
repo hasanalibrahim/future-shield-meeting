@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=20261222-roles1">
+  <link rel="stylesheet" href="style.css?v=20261227-audio1">
   <link rel="stylesheet" href="office-photo.css?v=20261222-roles1">
   <link rel="stylesheet" href="office-map.css?v=20261222-roles1">
   <link rel="stylesheet" href="admin.css?v=20261222-roles1">
@@ -478,6 +478,7 @@
             <span data-i18n="tb.popout">نافذة عائمة</span>
           </button>
           <span class="sep" aria-hidden="true"></span>
+          <button class="tbtn secondary" id="audioOnlyBtn" type="button" aria-pressed="false" title="إيقاف فيديو الكاميرات لحماية الصوت"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></span><span id="audioOnlyBtnLabel">صوت فقط</span></button>
           <button class="tbtn secondary" id="repairBtn" type="button" title="إصلاح الاتصال بدون مغادرة الاجتماع"><span class="ic">🛠</span><span>إصلاح الاتصال</span></button>
           <button class="tbtn core danger" id="endBtn" type="button">
             <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg></span>
@@ -681,12 +682,22 @@ labels();arm();
 })();</script>
   <script src="brand.js?v=20261222-roles1"></script>
   <script src="i18n.js?v=20261222-roles1"></script>
-  <script src="app.js?v=20261222-roles1"></script>
+  <script src="app.js?v=20261227-audio1"></script>
   <script src="office-map.js?v=20261222-roles1"></script>
   <script src="workspace.js?v=20261222-roles1"></script>
   <script src="admin.js?v=20261222-roles1"></script>
   <script src="project-room.js?v=20261222-roles1"></script>
   <script src="nav-organize.js?v=20261222-roles1"></script>
   <script src="auth.js?v=20261222-roles1"></script>
+<div class="leave-confirm hidden" id="leaveConfirm" role="dialog" aria-modal="true" aria-labelledby="leaveConfirmTitle">
+    <div class="leave-confirm-card">
+      <h2 id="leaveConfirmTitle">هل تريد مغادرة الاجتماع؟</h2>
+      <p>ستخرج من الغرفة وتنقطع الكاميرا والمايك والمشاركة.</p>
+      <div class="leave-confirm-actions">
+        <button class="pill-btn" id="leaveNoBtn" type="button">لا، البقاء</button>
+        <button class="pill-btn danger" id="leaveYesBtn" type="button">نعم، مغادرة</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

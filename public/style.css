@@ -1641,3 +1641,14 @@ body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
 .remote-ptr .tag{font-size:13px;font-weight:800}
 .rec-btn.recording{background:#e5484d!important;color:#fff!important}
 .adm-rec-saved{position:fixed;inset-inline:16px;bottom:96px;z-index:400;background:#12233d;color:#fff;border:1.5px solid var(--gold,#c9a227);border-radius:16px;padding:14px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:15px}
+
+/* FS-AUDIO-FIRST 2026-12-27 */
+.conn-q{font-size:.68rem;font-weight:800;border-radius:999px;padding:1px 7px;margin-inline-start:6px;background:rgba(10,16,28,.65);color:#fff;white-space:nowrap}
+.conn-q.q-good{color:#4ade80}.conn-q.q-fair{color:#facc15}.conn-q.q-poor{color:#f87171}
+.no-hear-btn{font-size:.68rem;font-weight:800;border-radius:999px;padding:2px 8px;margin-inline-start:6px;background:rgba(217,180,91,.92);color:#1a1405;border:0;cursor:pointer;white-space:nowrap}
+.leave-confirm{position:fixed;inset:0;z-index:500;background:rgba(4,8,16,.62);display:flex;align-items:center;justify-content:center;padding:20px}
+.leave-confirm.hidden{display:none}
+.leave-confirm-card{background:var(--surface-1,#12233d);color:var(--ink,#fff);border:1.5px solid var(--gold,#c9a227);border-radius:18px;padding:22px;max-width:380px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.leave-confirm-card h2{margin:0 0 8px;font-size:1.15rem}
+.leave-confirm-actions{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.pill-btn.danger{background:#e5484d;color:#fff;border-color:#e5484d}

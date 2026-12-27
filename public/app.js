@@ -83,6 +83,12 @@
   var shareSources = {};          // sid -> share MediaStream (stage shows the first)
   var localAnalyser = null, localLevelInt = null, lastMutedWarnAt = 0;
   var peerAnalysers = {};         // sid -> {analyser, data}
+  /* FS-AUDIO-FIRST-2026-12-27: 4-person real meeting started clear then
+     audio chopped. Mesh sends cam/share/mic on separate PCs per peer, so
+     uncoordinated video can starve audio. Audio is protected first; video
+     caps shrink by participant count and by measured loss/jitter. */
+  var audioOnlyMode = false, mediaDegrade = 0, statsPrev = {}, peerQuality = {};
+  var poorStreak = 0, goodStreak = 0, audioOnlySuggestedAt = 0, iceRestartAt = {};
   var lastJoinBell = {};
   var audioUnlocked = false;     // FS-BELLFIX: true once resume() ran in a user gesture
   var selfEntryBellPlayed = false; // FS-BELLFIX: self-entry chime, once per entry
@@ -2901,6 +2907,7 @@
     return out.join("");
   }
   function renderPeers(){
+    setTimeout(applyMediaProfile, 50);
     var list = $("peersList");
     if (!list) return;
     list.innerHTML = "";
@@ -3684,6 +3691,193 @@
     sigConns[key] = pc;
     return pc;
   }
+
+  /* FS-AUDIO-FIRST: profiles + Opus + stats. Pure helpers first so the
+     thresholds can be simulated in tests without a live call. */
+  function participantTotal(){ return 1 + Object.keys(peers).filter(function(id){ return id !== clientId; }).length; }
+  function mediaProfile(total, degrade, audioOnly){
+    total = Math.max(1, total || 1); degrade = degrade || 0;
+    var pr = total <= 2 ? { camW:640, camH:360, camFps:24, camCap:700000, shareCap:2500000, shareFps:30, shareW:1920 }
+      : total === 3 ? { camW:480, camH:270, camFps:20, camCap:350000, shareCap:1500000, shareFps:24, shareW:1920 }
+      : total === 4 ? { camW:426, camH:240, camFps:15, camCap:220000, shareCap:1100000, shareFps:15, shareW:1600 }
+      : total <= 6 ? { camW:320, camH:180, camFps:12, camCap:140000, shareCap:800000, shareFps:12, shareW:1280 }
+      : { camW:256, camH:144, camFps:10, camCap:90000, shareCap:600000, shareFps:10, shareW:1280 };
+    if (degrade === 1){ pr.camCap = Math.round(pr.camCap * 0.55); pr.shareCap = Math.round(pr.shareCap * 0.65); pr.camFps = Math.max(8, Math.round(pr.camFps * 0.7)); pr.shareFps = Math.max(8, Math.round(pr.shareFps * 0.7)); }
+    if (degrade >= 2){ pr.camCap = 60000; pr.shareCap = 350000; pr.camFps = 8; pr.shareFps = 8; pr.camW = 256; pr.camH = 144; }
+    pr.audioCap = 64000; pr.audioOnly = !!audioOnly;
+    return pr;
+  }
+  function tuneOpusSdp(sdp){
+    if (!sdp || sdp.indexOf("opus/48000") < 0) return sdp;
+    return sdp.split(/\r\n|\n/).map(function(line){
+      var m = line.match(/^a=rtpmap:(\d+) opus\/48000/i);
+      if (m) tuneOpusSdp._pt = m[1];
+      return line;
+    }).join("\r\n").replace(new RegExp("a=fmtp:" + (tuneOpusSdp._pt || "111") + " ([^\\r\\n]*)"), function(all, params){
+      var keep = params.split(";").filter(function(x){ return !/^(useinbandfec|usedtx|maxaveragebitrate|stereo|sprop-stereo|minptime|maxplaybackrate)=/.test(x.trim()); });
+      keep.push("minptime=10", "useinbandfec=1", "usedtx=1", "maxaveragebitrate=64000", "stereo=0", "sprop-stereo=0", "maxplaybackrate=48000");
+      return "a=fmtp:" + tuneOpusSdp._pt + " " + keep.join(";");
+    });
+  }
+  function applySenderCaps(pc, kind){
+    if (!pc || !pc.getSenders) return;
+    var pr = mediaProfile(participantTotal(), mediaDegrade, audioOnlyMode);
+    pc.getSenders().forEach(function(sn){
+      if (!sn.track) return;
+      try {
+        var prm = sn.getParameters(); if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+        var enc = prm.encodings[0];
+        if (kind === "mic"){ enc.maxBitrate = pr.audioCap; enc.priority = "high"; enc.networkPriority = "high"; enc.active = true; }
+        else if (kind === "share"){ enc.maxBitrate = pr.shareCap; enc.maxFramerate = pr.shareFps; enc.priority = "medium"; enc.networkPriority = "medium"; enc.active = true; prm.degradationPreference = "maintain-resolution"; }
+        else { enc.maxBitrate = pr.camCap; enc.maxFramerate = pr.camFps; enc.priority = "low"; enc.networkPriority = "low"; enc.active = !audioOnlyMode; prm.degradationPreference = "maintain-framerate"; }
+        sn.setParameters(prm).catch(function(){});
+      } catch(e){}
+    });
+  }
+  function applyMediaProfile(){
+    var pr = mediaProfile(participantTotal(), mediaDegrade, audioOnlyMode);
+    Object.keys(sigConns).forEach(function(k){
+      var parts = k.split("|");
+      if (parts[2] === "out") applySenderCaps(sigConns[k], parts[1]);
+    });
+    if (camStream) camStream.getVideoTracks().forEach(function(t){
+      if (t.applyConstraints) t.applyConstraints({ width:{ideal:pr.camW,max:pr.camW}, height:{ideal:pr.camH,max:pr.camH}, frameRate:{ideal:pr.camFps,max:pr.camFps} }).catch(function(){});
+    });
+    if (shareStream) shareStream.getVideoTracks().forEach(function(t){
+      if (t.applyConstraints) t.applyConstraints({ width:{max:pr.shareW}, frameRate:{ideal:pr.shareFps,max:pr.shareFps} }).catch(function(){});
+    });
+  }
+  function setAudioOnly(on, auto){
+    audioOnlyMode = !!on;
+    var b = $("audioOnlyBtn");
+    if (b){ b.classList.toggle("active", audioOnlyMode); b.setAttribute("aria-pressed", audioOnlyMode ? "true" : "false"); var lb = $("audioOnlyBtnLabel"); if (lb) lb.textContent = audioOnlyMode ? "إظهار الفيديو" : "صوت فقط"; }
+    Object.keys(remotePeers).forEach(function(id){
+      var t = remotePeers[id]; if (!t || !t.videoEl) return;
+      if (audioOnlyMode){ try { t.videoEl.pause(); } catch(e){} t.el.classList.add("audio-only"); }
+      else if (t.camStream){ t.el.classList.remove("audio-only"); var pp = t.videoEl.play(); if (pp && pp.catch) pp.catch(function(){}); }
+    });
+    applyMediaProfile();
+    if (!auto) say(audioOnlyMode ? "وضع «صوت فقط» مفعّل: أوقفنا فيديو الكاميرات الوارد والصادر لحماية الصوت، وبقيت مشاركة الشاشة والصوت يعملان." : "أعدنا إظهار الفيديو.");
+  }
+  function qualityOf(m){
+    if (!m) return "good";
+    if ((m.audioLoss || 0) > 0.08 || (m.jitter || 0) > 0.08 || (m.fractionLost || 0) > 0.08 || (m.rtt || 0) > 0.5) return "poor";
+    if ((m.audioLoss || 0) > 0.03 || (m.jitter || 0) > 0.04 || (m.fractionLost || 0) > 0.03 || (m.rtt || 0) > 0.3 || (m.videoLoss || 0) > 0.08) return "fair";
+    return "good";
+  }
+  function updateTileQuality(id, q){
+    peerQuality[id] = q;
+    var t = remotePeers[id]; if (!t) return;
+    if (!t.qualityEl){
+      var qe = document.createElement("span"); qe.className = "conn-q";
+      t.el.querySelector(".tname").appendChild(qe); t.qualityEl = qe;
+    }
+    var label = q === "poor" ? "● ضعيف" : q === "fair" ? "● متوسط" : "● جيد";
+    t.qualityEl.textContent = label;
+    t.qualityEl.className = "conn-q q-" + q;
+    t.qualityEl.title = "جودة الاتصال مع هذا المشارك";
+  }
+  /* Per-peer audio repair: only this pair renegotiates; everyone else and
+     the room stay untouched. Re-attaches the audio element first (a stale
+     element is a common silent-pair cause), then asks sender to re-push. */
+  var peerAudioRepairAt = {}, peerSilentStreak = {};
+  function repairPeerAudio(id, auto){
+    if (!id || id === clientId) return;
+    var now = Date.now();
+    if (auto && now - (peerAudioRepairAt[id] || 0) < 20000) return;
+    peerAudioRepairAt[id] = now; peerSilentStreak[id] = 0;
+    var t = remotePeers[id];
+    if (t && t.audioEl){
+      var stream = t.micStream;
+      try { t.audioEl.pause(); t.audioEl.srcObject = null; } catch(e){}
+      if (stream){ t.audioEl.srcObject = stream; t.audioEl.muted = false; t.audioEl.volume = 1; var ap = t.audioEl.play(); if (ap && ap.catch) ap.catch(function(){}); }
+    }
+    closeSig(sigKey(id, "mic", "in"));
+    wantLog["mic|" + id] = { n: 0, at: 0 };
+    roomSend({ type: "want", kind: "mic", to: id });
+    if (!auto) showToast("جارٍ إصلاح صوت " + ((peers[id] && peers[id].name) || "هذا المشارك") + " فقط — دون مغادرة الاجتماع");
+  }
+  function statsTick(){
+    if (!roomCode || isCompanion) return;
+    var keys = Object.keys(sigConns);
+    Object.keys(statsPrev).forEach(function(k){
+      var connKey = k.split("|").slice(0, 3).join("|");
+      if (!sigConns[connKey]) delete statsPrev[k];
+    });
+    if (!keys.length) return;
+    var perPeer = {}, jobs = keys.map(function(key){
+      var pc = sigConns[key], parts = key.split("|"), peerId = parts[0], kind = parts[1], dir = parts[2];
+      if (!pc || !pc.getStats) return Promise.resolve();
+      return pc.getStats().then(function(report){
+        var m = perPeer[peerId] || (perPeer[peerId] = {});
+        report.forEach(function(st){
+          var prevKey = key + "|" + st.id, prev = statsPrev[prevKey] || {};
+          if (st.type === "inbound-rtp" && (st.kind === "audio" || st.mediaType === "audio")){
+            var dRecv = Math.max(0, (st.packetsReceived || 0) - (prev.packetsReceived || 0));
+            var dLost = Math.max(0, (st.packetsLost || 0) - (prev.packetsLost || 0));
+            if (prev.packetsReceived !== undefined && dRecv + dLost > 0) m.audioLoss = dLost / (dRecv + dLost);
+            if (st.jitter !== undefined) m.jitter = st.jitter;
+            if (kind === "mic" && dir === "in") m.micPacketsDelta = dRecv;
+          }
+          if (st.type === "inbound-rtp" && (st.kind === "video" || st.mediaType === "video")){
+            var vRecv = Math.max(0, (st.packetsReceived || 0) - (prev.packetsReceived || 0));
+            var vLost = Math.max(0, (st.packetsLost || 0) - (prev.packetsLost || 0));
+            if (prev.packetsReceived !== undefined && vRecv + vLost > 0) m.videoLoss = vLost / (vRecv + vLost);
+          }
+          if (st.type === "remote-inbound-rtp"){
+            if (st.fractionLost !== undefined) m.fractionLost = Math.max(m.fractionLost || 0, st.fractionLost);
+            if (st.roundTripTime !== undefined) m.rtt = Math.max(m.rtt || 0, st.roundTripTime);
+          }
+          if (st.type === "candidate-pair" && (st.nominated || st.selected) && st.currentRoundTripTime !== undefined)
+            m.rtt = Math.max(m.rtt || 0, st.currentRoundTripTime);
+          statsPrev[prevKey] = { packetsReceived: st.packetsReceived, packetsLost: st.packetsLost };
+        });
+      }).catch(function(){});
+    });
+    Promise.all(jobs).then(function(){
+      var worst = "good";
+      Object.keys(perPeer).forEach(function(id){
+        var q = qualityOf(perPeer[id]);
+        updateTileQuality(id, q);
+        if (q === "poor") worst = "poor"; else if (q === "fair" && worst === "good") worst = "fair";
+        /* Silent-pair detection: peer says mic open but no audio packets
+           arrive to ME (others may hear him fine) -> repair this pair. */
+        var p = peers[id];
+        if (p && p.mic && perPeer[id].micPacketsDelta === 0){
+          peerSilentStreak[id] = (peerSilentStreak[id] || 0) + 1;
+          if (peerSilentStreak[id] >= 3) repairPeerAudio(id, true);
+        } else peerSilentStreak[id] = 0;
+      });
+      if (worst === "poor"){
+        poorStreak++; goodStreak = 0;
+        if (poorStreak >= 2 && mediaDegrade < 2){ mediaDegrade++; applyMediaProfile(); }
+        if (poorStreak >= 3){
+          /* Auto ICE restart for degraded outgoing audio first. */
+          Object.keys(sigConns).forEach(function(k){
+            var parts = k.split("|");
+            if (parts[1] !== "mic" || parts[2] !== "out") return;
+            var pc = sigConns[k], now = Date.now();
+            if (!pc || now - (iceRestartAt[k] || 0) < 30000) return;
+            if (pc.connectionState === "connected" && qualityOf(perPeer[parts[0]]) !== "poor") return;
+            iceRestartAt[k] = now;
+            pc.createOffer({ iceRestart: true }).then(function(o){ o.sdp = tuneOpusSdp(o.sdp); return pc.setLocalDescription(o); })
+              .then(function(){ sendSignal(parts[0], "mic", "offer", { sdp: pc.localDescription }); })
+              .catch(function(){ if (micStream && micOn) startOutgoing(parts[0], micStream, "mic", true); });
+          });
+          if (!audioOnlyMode && Date.now() - audioOnlySuggestedAt > 120000){
+            audioOnlySuggestedAt = Date.now();
+            showToast("الاتصال ضعيف — جرّب «صوت فقط» من المزيد لحماية الصوت", "waiting");
+            say("الاتصال ضعيف الآن. خفّضنا الفيديو تلقائيًا لحماية الصوت، ويمكنك تفعيل «صوت فقط» من المزيد إذا استمر التقطيع.");
+          }
+        }
+      } else if (worst === "good"){
+        goodStreak++; poorStreak = 0;
+        if (goodStreak >= 4 && mediaDegrade > 0){ mediaDegrade--; goodStreak = 0; applyMediaProfile(); }
+      } else { poorStreak = 0; goodStreak = 0; }
+    });
+  }
+  setInterval(statsTick, 3000);
+
   /* Owner side: push one local stream kind to one peer. A healthy connection
      for the same stream is left alone (re-creating it mid-negotiation used
      to strand the receiver on the waiting screen); a failed one re-offers
@@ -3702,18 +3896,7 @@
     outStreams[key] = stream.id;
     var pc = newPeerConn(key);
     stream.getTracks().forEach(function(t){ try { pc.addTrack(t, stream); } catch(e){} });
-    try {
-      var nPeers = Math.max(1, Object.keys(peers).length);
-      var cap = kind === "share" ? (nPeers <= 2 ? 2500000 : nPeers <= 4 ? 1500000 : 800000)
-              : kind === "cam" ? (nPeers <= 2 ? 900000 : 450000) : 64000;
-      pc.getSenders().forEach(function(sn){
-        if (!sn.track) return;
-        var prm = sn.getParameters(); if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
-        prm.encodings[0].maxBitrate = cap;
-        if (kind === "share") prm.degradationPreference = "maintain-resolution";
-        sn.setParameters(prm).catch(function(){});
-      });
-    } catch(e){}
+    applySenderCaps(pc, kind);
     pc._tries = (existing && existing._tries) || 0;
     pc._watch = setTimeout(function(){
       if (sigConns[key] !== pc) return;
@@ -3731,7 +3914,7 @@
       if (pc.connectionState === "disconnected"){
         setTimeout(function(){
           if (sigConns[key] !== pc || pc.connectionState === "connected") return;
-          pc.createOffer({ iceRestart: true }).then(function(o){ return pc.setLocalDescription(o); })
+          pc.createOffer({ iceRestart: true }).then(function(o){ o.sdp = tuneOpusSdp(o.sdp); return pc.setLocalDescription(o); })
             .then(function(){ sendSignal(peerId, kind, "offer", { sdp: pc.localDescription }); })
             .catch(function(){ var cur = localStreamFor(kind); if (cur && peers[peerId]) startOutgoing(peerId, cur, kind, true); });
         }, 2500);
@@ -3745,6 +3928,7 @@
       }
     };
     pc.createOffer().then(function(offer){
+      offer.sdp = tuneOpusSdp(offer.sdp);
       return pc.setLocalDescription(offer);
     }).then(function(){
       sendSignal(peerId, kind, "offer", { sdp: pc.localDescription });
@@ -3788,6 +3972,7 @@
         flushIce(inKey, pc);
         return pc.createAnswer();
       }).then(function(ans){
+        ans.sdp = tuneOpusSdp(ans.sdp);
         return pc.setLocalDescription(ans);
       }).then(function(){
         sendSignal(d.from, d.kind, "answer", { sdp: pc.localDescription });
@@ -3844,7 +4029,7 @@
     el.className = 'tile remote audio-only';
     el.dataset.sid = sid;
     var v = document.createElement('video');
-    v.autoplay = true; v.playsInline = true;
+    v.autoplay = true; v.playsInline = true; v.muted = true; /* audio only via the single audio element — no duplicate/echo path */
     var av = document.createElement('div');
     av.className = 'avatar-big';
     av.textContent = (who || '؟').trim().charAt(0) || '؟';
@@ -3855,6 +4040,9 @@
     var micIc = document.createElement('span'); micIc.className = 'mic-ic'; micIc.innerHTML = MIC_SVG_OFF;
     var nmTx = document.createElement('span'); nmTx.textContent = who || 'مشارك';
     nm.appendChild(micIc); nm.appendChild(nmTx);
+    var noHearBtn = document.createElement('button'); noHearBtn.type = 'button'; noHearBtn.className = 'no-hear-btn'; noHearBtn.textContent = 'لا أسمعه'; noHearBtn.title = 'إصلاح صوت هذا المشارك فقط';
+    noHearBtn.addEventListener('click', function(ev){ ev.stopPropagation(); repairPeerAudio(sid, false); });
+    nm.appendChild(noHearBtn);
     var sizeBtn=document.createElement('button'); sizeBtn.className='tile-size-btn'; sizeBtn.type='button'; sizeBtn.textContent='⤢'; sizeBtn.title=fsmT("mtg.tileSize","تكبير أو تصغير النافذة"); sizeBtn.setAttribute('aria-label',sizeBtn.title);
     var resize=document.createElement('span'); resize.className='tile-resize'; resize.setAttribute('aria-hidden','true');
     el.appendChild(v); el.appendChild(av); el.appendChild(a); el.appendChild(sizeBtn); el.appendChild(resize); el.appendChild(nm);
@@ -3887,7 +4075,8 @@
   }
   function removeRemoteTile(sid){
     var t = remotePeers[sid]; if (!t) return;
-    if (peerAnalysers[sid]){ delete peerAnalysers[sid]; }
+    if (peerAnalysers[sid]){ if (peerAnalysers[sid].src) { try { peerAnalysers[sid].src.disconnect(); } catch(e){} } delete peerAnalysers[sid]; }
+    delete peerQuality[sid]; delete peerSilentStreak[sid]; delete peerAudioRepairAt[sid];
     if (t.videoEl) t.videoEl.srcObject = null;
     if (t.audioEl) t.audioEl.srcObject = null;
     if (t.el && t.el.parentNode) t.el.parentNode.removeChild(t.el);
@@ -3933,7 +4122,8 @@
       say(fsmTf("mtg.s_camOnWho", "<strong>" + esc(who) + "</strong> شغّل كاميرته — صورته ظاهرة لديك الآن في بلاطة وحدها مكتوب عليها اسمه.", { name: "<strong>" + esc(who) + "</strong>" }));
     } else if (kind === 'mic'){
       tile.micStream = stream;
-      tile.audioEl.srcObject = stream;
+      tile.audioEl.muted = false; tile.audioEl.volume = 1;
+      if (tile.audioEl.srcObject !== stream) tile.audioEl.srcObject = stream;
       var ap = tile.audioEl.play(); if (ap && ap.catch) ap.catch(function(){});
       if (!remoteSrc.mic) remoteSrc.mic = fromId;
       startPeerLevel(fromId, stream);
@@ -4433,7 +4623,7 @@
     selfEntryBellPlayed = false; audioBlockedHintShown = false; // FS-BELLFIX
     hideWaitingView();
     stopMeshRoom();
-    roomCode = "";
+    roomCode = ""; mediaDegrade = 0; poorStreak = 0; goodStreak = 0; statsPrev = {}; if (audioOnlyMode) setAudioOnly(false, true);
     setScreen("landing");
     window.scrollTo(0, 0);
   }
@@ -4570,7 +4760,20 @@
     document.addEventListener("click",function(ev){ if(!pop.classList.contains("hidden") && !pop.contains(ev.target)){ pop.classList.add("hidden"); btn.setAttribute("aria-expanded","false"); } });
     document.addEventListener("keydown",function(ev){ if(ev.key==="Escape"){ pop.classList.add("hidden"); btn.setAttribute("aria-expanded","false"); } });
   })();
-  $("leaveBtn").addEventListener("click", leaveRoom);
+  function confirmLeave(){
+    var dlg = $("leaveConfirm");
+    if (!dlg){ if (confirm("هل تريد مغادرة الاجتماع؟")) leaveRoom(); return; }
+    dlg.classList.remove("hidden");
+    var yes = $("leaveYesBtn"); if (yes) yes.focus();
+  }
+  (function wireLeaveConfirm(){
+    var dlg = $("leaveConfirm"); if (!dlg) return;
+    $("leaveNoBtn").addEventListener("click", function(){ dlg.classList.add("hidden"); });
+    $("leaveYesBtn").addEventListener("click", function(){ dlg.classList.add("hidden"); leaveRoom(); });
+    dlg.addEventListener("click", function(ev){ if (ev.target === dlg) dlg.classList.add("hidden"); });
+    document.addEventListener("keydown", function(ev){ if (ev.key === "Escape") dlg.classList.add("hidden"); });
+  })();
+  $("leaveBtn").addEventListener("click", confirmLeave);
 
   /* ---------- canvas ---------- */
   function fitCanvas(){
@@ -4858,8 +5061,21 @@
     say("إصلاح الاتصال: أعدنا ربط الشاشة والكاميرا والمايك داخل نفس الغرفة والرمز، والمحادثة والحضور بقيا كما هما.");
   }
   ["repairBtn","repairBtn2"].forEach(function(id){ var b = $(id); if (b) b.addEventListener("click", repairConnection); });
+  if ($("audioOnlyBtn")) $("audioOnlyBtn").addEventListener("click", function(){ setAudioOnly(!audioOnlyMode, false); });
 
   /* ---------- screen share ---------- */
+  var shareStarting = false, shareStartWatchdog = null, shareHealthInt = null;
+  function resetShareButton(){
+    shareStarting = false;
+    if (shareStartWatchdog){ clearTimeout(shareStartWatchdog); shareStartWatchdog = null; }
+    var lb = $("shareBtnLabel"); if (lb) lb.textContent = shareStream ? fsmT("tb.shareStop", "إيقاف المشاركة") : fsmT("tb.share", "شارك شاشتك");
+    var b = $("shareBtn"); if (b) b.classList.toggle("active", !!shareStream);
+  }
+  function shareTrackDead(){
+    if (!shareStream) return false;
+    var tracks = shareStream.getVideoTracks();
+    return !tracks.length || tracks.every(function(t){ return t.readyState === "ended"; });
+  }
   function startShare(){
     if (isCompanion){ say(fsmT("mtg.s_companionView", "النافذة المرافقة للمشاهدة فقط — شارك شاشتك من النافذة الرئيسية للاجتماع.")); return; }
     hideMediaAlert();
@@ -4867,17 +5083,28 @@
       failAlert("share", "مشاركة الشاشة غير متاحة هنا", "افتح رابط الاجتماع في Chrome أو Edge على الكمبيوتر وحاول مرة أخرى.");
       return;
     }
+    if (shareStarting) { showToast("طلب المشاركة جارٍ — اختر الشاشة من نافذة المتصفح أو انتظر ثوانٍ ثم حاول مرة أخرى", "waiting"); return; }
+    if (shareTrackDead()) stopShare(); /* long session: dead track made the button look dead */
+    shareStarting = true;
     say(fsmT("mtg.s_shareReq", "جاري طلب إذن مشاركة الشاشة… اختر الشاشة أو النافذة من نافذة المتصفح التي تظهر الآن."));
     $("shareBtnLabel").textContent = fsmT("tb.shareReq", "جاري الطلب…");
+    if (shareStartWatchdog) clearTimeout(shareStartWatchdog);
+    shareStartWatchdog = setTimeout(function(){
+      if (!shareStarting) return;
+      resetShareButton();
+      showToast("لم تكتمل مشاركة الشاشة — اضغط «شارك شاشتك» وحاول مرة أخرى", "waiting");
+      say("لم تكتمل مشاركة الشاشة. أعدنا الزر إلى حالته — اضغط «شارك شاشتك» وحاول مرة أخرى دون مغادرة الاجتماع.");
+    }, 25000);
     var req;
-    if (shareStream && shareStream.getVideoTracks().every(function(t){ return t.readyState === "ended"; })) stopShare();
     try { req = navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }, audio: false }); }
     catch(err){
-      $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
+      resetShareButton();
       mediaFail("share", "مشاركة الشاشة", err);
       return;
     }
     Promise.resolve(req).then(function(stream){
+      shareStarting = false;
+      if (shareStartWatchdog){ clearTimeout(shareStartWatchdog); shareStartWatchdog = null; }
       shareStream = stream;
       shareVideo.srcObject = stream;
       var p = shareVideo.play(); if (p && p.catch) p.catch(function(){});
@@ -4885,18 +5112,39 @@
       $("shareBtn").classList.add("active");
       $("hostState").textContent = "يشارك شاشته الآن";
       updateMediaState();
-      broadcastLocalStream(stream, "share");
+      broadcastLocalStream(stream, "share"); applyMediaProfile();
       announcePresence();
       showTag("أنت مباشر — مشاركة الشاشة تعمل");
       say(fsmT("mtg.s_shareLive", "أنت مباشر الآن — تشارك شاشتك فعليًا، وشاشتك تصل الآن لكل من في الغرفة نفسها من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة لتشير أمامهم في المكان نفسه."));
       var track = stream.getVideoTracks()[0]; if (track) { try { track.contentHint = "detail"; } catch(e){} }
-      if (track) track.addEventListener("ended", stopShare);
+      if (track) track.addEventListener("ended", function(){
+        stopShare();
+        showToast("انتهت مشاركة الشاشة — اضغط «شارك شاشتك» للمشاركة من جديد", "waiting");
+        say("انتهت مشاركة الشاشة. اضغط «شارك شاشتك» للمشاركة من جديد دون مغادرة الاجتماع.");
+      });
+      if (track) track.addEventListener("mute", function(){
+        setTimeout(function(){
+          if (shareStream === stream && track.muted && track.readyState !== "ended")
+            showToast("صورة الشاشة متوقفة مؤقتًا — إذا لم تعد، أوقف المشاركة وشارك من جديد", "waiting");
+        }, 8000);
+      });
+      if (shareHealthInt) clearInterval(shareHealthInt);
+      shareHealthInt = setInterval(function(){
+        if (!shareStream){ clearInterval(shareHealthInt); shareHealthInt = null; return; }
+        if (shareTrackDead()){
+          stopShare();
+          showToast("توقفت مشاركة الشاشة — اضغط «شارك شاشتك» للمشاركة من جديد", "waiting");
+        }
+      }, 10000);
     }).catch(function(err){
-      $("shareBtnLabel").textContent = fsmT("tb.share", "شارك شاشتك");
+      resetShareButton();
       mediaFail("share", "مشاركة الشاشة", err);
     });
   }
   function stopShare(){
+    shareStarting = false;
+    if (shareStartWatchdog){ clearTimeout(shareStartWatchdog); shareStartWatchdog = null; }
+    if (shareHealthInt){ clearInterval(shareHealthInt); shareHealthInt = null; }
     stopBroadcastStream("share");
     if (shareStream){ shareStream.getTracks().forEach(function(t){ t.stop(); }); shareStream = null; }
     shareVideo.srcObject = null;
@@ -4910,7 +5158,7 @@
       if (t && t.camStream && t.videoEl){ t.videoEl.srcObject = t.camStream; var pp = t.videoEl.play(); if (pp && pp.catch) pp.catch(function(){}); } });
     announcePresence();
   }
-  $("shareBtn").addEventListener("click", function(){ shareStream ? stopShare() : startShare(); });
+  $("shareBtn").addEventListener("click", function(){ if (shareStream && !shareTrackDead()) stopShare(); else startShare(); });
   var _esb=$("emptyShareBtn"); if(_esb)_esb.addEventListener("click", startShare);
   $("shareWaitBtn").addEventListener("click", function(){
     if (shareWaitPeer){
@@ -5161,7 +5409,10 @@
     $("camBtnLabel").textContent = fsmT("tb.camReq", "جاري الطلب…");
     var req;
     var _camId = ""; try { _camId = (JSON.parse(localStorage.getItem("tfs-settings") || "{}").camId) || ""; } catch(e){}
-    try { req = navigator.mediaDevices.getUserMedia({ video: _camId ? { deviceId: { exact: _camId } } : true, audio: false }); }
+    var _pr = mediaProfile(participantTotal(), mediaDegrade, audioOnlyMode);
+    var _camCons = { width:{ideal:_pr.camW,max:_pr.camW}, height:{ideal:_pr.camH,max:_pr.camH}, frameRate:{ideal:_pr.camFps,max:_pr.camFps} };
+    if (_camId) _camCons.deviceId = { exact: _camId };
+    try { req = navigator.mediaDevices.getUserMedia({ video: _camCons, audio: false }); }
     catch(err){
       $("camBtnLabel").textContent = fsmT("tb.cam", "الكاميرا");
       mediaFail("cam", "الكاميرا", err);
@@ -5172,7 +5423,7 @@
       var p = camVideo.play(); if (p && p.catch) p.catch(function(){});
       $("camBtnLabel").textContent = fsmT("tb.camStop", "إيقاف الكاميرا"); $("camBtn").classList.add("active"); $("camBtn").classList.remove("off");
       updateMediaState();
-      broadcastLocalStream(stream, "cam");
+      broadcastLocalStream(stream, "cam"); applyMediaProfile();
       announcePresence();
       showTag("أنت مباشر — الكاميرا تعمل");
       say(fsmT("mtg.s_camLive", "أنت مباشر الآن — الكاميرا تعمل، وصورتك تصل الآن لكل من في الغرفة نفسها من أي جهاز، وتظهر صورتك هنا على جهازك في الوقت نفسه."));
@@ -5236,8 +5487,9 @@
     if (!micStream || !window.AudioContext) return;
     try {
       var c = ac(); if (!c) return;
+      if (localAnalyser && localAnalyser._src) { try { localAnalyser._src.disconnect(); } catch(e){} }
       var src = c.createMediaStreamSource(micStream);
-      localAnalyser = c.createAnalyser();
+      localAnalyser = c.createAnalyser(); localAnalyser._src = src;
       localAnalyser.fftSize = 512;
       src.connect(localAnalyser);
       var data = new Uint8Array(localAnalyser.frequencyBinCount);
@@ -5272,10 +5524,11 @@
     if (!window.AudioContext) return;
     try {
       var c = ac(); if (!c) return;
+      if (peerAnalysers[sid] && peerAnalysers[sid].src) { try { peerAnalysers[sid].src.disconnect(); } catch(e){} }
       var src = c.createMediaStreamSource(stream);
       var an = c.createAnalyser(); an.fftSize = 256;
       src.connect(an);
-      peerAnalysers[sid] = { an: an, data: new Uint8Array(an.frequencyBinCount) };
+      peerAnalysers[sid] = { an: an, src: src, data: new Uint8Array(an.frequencyBinCount) };
     } catch (e) {}
   }
   setInterval(function(){
@@ -5288,7 +5541,7 @@
       var level = Math.sqrt(sum / rec.data.length);
       var t = remotePeers[sid];
       if (t){
-        var speaking = level > 0.04;
+        var speaking = level > 0.04 && !!(peers[sid] && peers[sid].mic);
         if (t.el.classList.contains("speaking") !== speaking){ t.el.classList.toggle("speaking", speaking); changed = true; }
       }
     });
@@ -5311,7 +5564,7 @@
     say(fsmT("mtg.s_micReq", "جاري طلب إذن المايك… إذا ظهرت نافذة سماح اضغط «سماح / Allow»."));
     var req;
     var _micId = ""; try { _micId = (JSON.parse(localStorage.getItem("tfs-settings") || "{}").micId) || ""; } catch(e){}
-    var _audioCons = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    var _audioCons = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
     if (_micId) _audioCons.deviceId = { exact: _micId };
     try { req = navigator.mediaDevices.getUserMedia({ audio: _audioCons }); }
     catch(err){ if (!silent) mediaFail("mic", "المايك", err); return; }
@@ -5509,14 +5762,12 @@
     hideMediaAlert();
     updateMediaState();
   }
-  $("endBtn").addEventListener("click", function(){
-    leaveRoom();
-  });
+  $("endBtn").addEventListener("click", confirmLeave);
 
   /* FS-UI3-STEP6: More sheet (mobile overflow). The sheet actions are
      built from the real toolbar buttons (icon + label cloned), so the sheet
      always matches the toolbar; tapping one clicks the real button. */
-  var MORE_BTNS = ["drawBtn", "clearBtn", "mirrorBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "repairBtn", "managerBtn", "popoutBtn"];
+  var MORE_BTNS = ["drawBtn", "clearBtn", "mirrorBtn", "reactBtn", "filesBtn", "hostBtn", "ctrlBtn", "repairBtn", "audioOnlyBtn", "managerBtn", "popoutBtn"];
   function buildMoreSheet(){
     var grid = $("moreGrid"); if (!grid) return;
     grid.innerHTML = "";
