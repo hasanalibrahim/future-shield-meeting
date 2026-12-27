@@ -3069,15 +3069,16 @@
       var _dh = pointerHost(); var dr = videoRectIn(_dh.box, _dh.video);
       var fx = dr.left + (d.from2.x || 0) * dr.width, fy = dr.top + (d.from2.y || 0) * dr.height;
       var tx = dr.left + (d.to.x || 0) * dr.width, ty = dr.top + (d.to.y || 0) * dr.height;
-      ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
       ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
       presenterDrawSegment(d);
+      penZoomSegment(d, (peers[d.from] && peers[d.from].name) || d.name || "مشارك");
       return;
     }
     if (d.type === "draw-clear"){
       if (d.mid){ if (seenDraw[d.mid]) return; seenDraw[d.mid] = 1; }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      clearPresenterDraw();
+      clearPresenterDraw(); clearPtrMarker();
       return;
     }
     if (d.type === "control-request"){
@@ -4824,7 +4825,7 @@
     if (pc.width !== w || pc.height !== h){ pc.width = w; pc.height = h; }
     var r = videoRectIn(wrap, $("presenterShareVideo"));
     var pctx = pc.getContext("2d"); if (!pctx) return;
-    pctx.strokeStyle = "#e3c878"; pctx.lineWidth = 2.5; pctx.lineCap = "round"; pctx.lineJoin = "round";
+    pctx.strokeStyle = "#ff3b30"; pctx.lineWidth = 2.5; pctx.lineCap = "round"; pctx.lineJoin = "round";
     pctx.beginPath();
     pctx.moveTo(r.left + (d.from2.x || 0) * r.width, r.top + (d.from2.y || 0) * r.height);
     pctx.lineTo(r.left + (d.to.x || 0) * r.width, r.top + (d.to.y || 0) * r.height);
@@ -4857,12 +4858,90 @@
       chip.classList.add("show");
     } else { chip._key = ""; chip.textContent = ""; chip.classList.remove("show"); }
   }
+
+  /* FS-POINTER-ZOOM 2026-12-27: teacher lens. Viewer click/pen -> sharer's
+     presenter + PiP zoom to that exact region, named marker persists.
+     Why pointing was missed: marker lived only inside the browser panel
+     (behind the app being shared) for ~2.6s at small size; PiP needs a
+     user click to open. Now: big lens + persistent marker + banner. */
+  var ptrZoom = { scale:1, target:1, cx:.5, cy:.5, until:0, marker:null };
+  function zoomCrop(cx, cy, scale){
+    var w = 1/Math.max(1,scale), h = w;
+    var x = Math.max(0, Math.min(1-w, cx - w/2));
+    var y = Math.max(0, Math.min(1-h, cy - h/2));
+    return { x:x, y:y, w:w, h:h };
+  }
+  function showPtrLens(name, nx, ny, kind){
+    if (!shareStream) return;
+    nx = Math.max(0, Math.min(1, nx||0)); ny = Math.max(0, Math.min(1, ny||0));
+    ptrZoom.cx = nx; ptrZoom.cy = ny; ptrZoom.target = 2.6;
+    ptrZoom.until = Date.now() + 14000;
+    ptrZoom.marker = { x:nx, y:ny, name:name||"مشارك", kind:kind||"click", at:Date.now() };
+    var wrap = $("presenterShareWrap"); if (!wrap) return;
+    var lens = $("ptrLens");
+    if (!lens){
+      lens = document.createElement("div"); lens.id = "ptrLens"; lens.className = "ptr-lens";
+      lens.innerHTML = '<video autoplay playsinline muted></video><div class="ptr-lens-mark"></div><div class="ptr-lens-tag"></div><button type="button" class="ptr-lens-out" title="تصغير العدسة">تصغير ✕</button>';
+      wrap.appendChild(lens);
+      lens.querySelector(".ptr-lens-out").addEventListener("click", function(ev){ ev.stopPropagation(); hidePtrLens(true); });
+    }
+    var lv = lens.querySelector("video");
+    if (lv.srcObject !== shareStream) lv.srcObject = shareStream;
+    if (lv.play) lv.play().catch(function(){});
+    lens.classList.add("show");
+    lens.querySelector(".ptr-lens-tag").textContent = "👆 " + (name||"مشارك") + " — اضغط هنا";
+    positionPtrLens();
+    /* persistent marker on the small presenter screen, stays until next/clear */
+    var mk = $("ptrMarker");
+    if (!mk){ mk = document.createElement("div"); mk.id = "ptrMarker"; mk.className = "ptr-marker"; mk.innerHTML = '<span></span>'; wrap.appendChild(mk); }
+    var r = videoRectIn(wrap, $("presenterShareVideo"));
+    mk.style.left = (r.left + nx*r.width) + "px"; mk.style.top = (r.top + ny*r.height) + "px";
+    mk.querySelector("span").textContent = name || "مشارك";
+    mk.classList.add("show");
+    clearTimeout(showPtrLens._t);
+    showPtrLens._t = setTimeout(function(){ hidePtrLens(false); }, 14000);
+  }
+  function positionPtrLens(){
+    var lens = $("ptrLens"); if (!lens) return;
+    var lv = lens.querySelector("video"); if (!lv) return;
+    var crop = zoomCrop(ptrZoom.cx, ptrZoom.cy, ptrZoom.target);
+    var lw = lens.clientWidth || 260, lh = lens.clientHeight || 160;
+    /* inner video scaled so crop fills lens; marker point lands centre-ish */
+    lv.style.width = (lw / crop.w) + "px"; lv.style.height = (lh / crop.h) + "px";
+    lv.style.left = (-crop.x * lw / crop.w) + "px"; lv.style.top = (-crop.y * lh / crop.h) + "px";
+    var mark = lens.querySelector(".ptr-lens-mark");
+    if (mark){ mark.style.left = ((ptrZoom.cx-crop.x)/crop.w*100) + "%"; mark.style.top = ((ptrZoom.cy-crop.y)/crop.h*100) + "%"; }
+  }
+  function hidePtrLens(manual){
+    var lens = $("ptrLens"); if (lens) lens.classList.remove("show");
+    ptrZoom.target = 1; ptrZoom.until = 0;
+    /* marker intentionally persists so sharer still knows the place */
+  }
+  function clearPtrMarker(){
+    ptrZoom.marker = null; hidePtrLens(true);
+    var mk = $("ptrMarker"); if (mk) mk.classList.remove("show");
+  }
+  var _penBounds = null, _penZoomT = null;
+  function penZoomSegment(d, name){
+    if (!shareStream || !d.from2 || !d.to) return;
+    var xs=[d.from2.x,d.to.x], ys=[d.from2.y,d.to.y];
+    if (!_penBounds || Date.now()-_penBounds.at > 4000) _penBounds = { x1:Math.min.apply(null,xs), x2:Math.max.apply(null,xs), y1:Math.min.apply(null,ys), y2:Math.max.apply(null,ys), at:Date.now() };
+    else { _penBounds.x1=Math.min(_penBounds.x1,xs[0],xs[1]); _penBounds.x2=Math.max(_penBounds.x2,xs[0],xs[1]); _penBounds.y1=Math.min(_penBounds.y1,ys[0],ys[1]); _penBounds.y2=Math.max(_penBounds.y2,ys[0],ys[1]); _penBounds.at=Date.now(); }
+    clearTimeout(_penZoomT);
+    _penZoomT = setTimeout(function(){
+      if (!_penBounds) return;
+      var cx=(_penBounds.x1+_penBounds.x2)/2, cy=(_penBounds.y1+_penBounds.y2)/2;
+      showPtrLens(name||"مشارك", cx, cy, "pen");
+      _penBounds = null;
+    }, 650);
+  }
   var _ptrAlertAt = 0;
   function alertPointer(name, nx, ny, isClick){
     if (!shareStream) return;
     pipPings.push({ x:nx, y:ny, name:name, at:Date.now(), click:!!isClick });
     if (pipPings.length > 12) pipPings.shift();
     pipLastPointer = { name:name, x:nx, y:ny, at:Date.now() };
+    if (isClick) showPtrLens(name, nx, ny, "click");
     var panel = $("presenterPanel");
     if (panel){
       panel.classList.remove("hidden", "collapsed");
@@ -5377,18 +5456,25 @@
     var v = $("presenterShareVideo");
     var vw = v && v.videoWidth, vh = v && v.videoHeight;
     if (!vw || !vh) return;
-    var scale = Math.min(W / vw, H / vh), dw = vw * scale, dh = vh * scale;
+    /* smooth lens zoom toward click/pen region */
+    ptrZoom.scale += (ptrZoom.target - ptrZoom.scale) * 0.18;
+    if (ptrZoom.until && Date.now() > ptrZoom.until){ ptrZoom.target = 1; ptrZoom.until = 0; var _l=$("ptrLens"); if(_l) _l.classList.remove("show"); }
+    var crop = zoomCrop(ptrZoom.cx, ptrZoom.cy, ptrZoom.scale);
+    var sx = crop.x*vw, sy = crop.y*vh, sw = crop.w*vw, sh = crop.h*vh;
+    var scale = Math.min(W / sw, H / sh), dw = sw * scale, dh = sh * scale;
     var dx = (W - dw) / 2, dy = (H - dh) / 2;
-    try { g.drawImage(v, dx, dy, dw, dh); } catch(e){ return; }
+    try { g.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh); } catch(e){ return; }
+    var mapX = function(nx){ return dx + (nx-crop.x)/crop.w*dw; };
+    var mapY = function(ny){ return dy + (ny-crop.y)/crop.h*dh; };
     var now = Date.now();
     pipDrawSegments = pipDrawSegments.filter(function(sg){ return now - sg.at < 120000; });
-    g.strokeStyle = "#e3c878"; g.lineWidth = 4; g.lineCap = "round"; g.lineJoin = "round";
+    g.strokeStyle = "#ff3b30"; g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round";
     pipDrawSegments.forEach(function(sg){
-      g.beginPath(); g.moveTo(dx + sg.x1 * dw, dy + sg.y1 * dh); g.lineTo(dx + sg.x2 * dw, dy + sg.y2 * dh); g.stroke();
+      g.beginPath(); g.moveTo(mapX(sg.x1), mapY(sg.y1)); g.lineTo(mapX(sg.x2), mapY(sg.y2)); g.stroke();
     });
     pipPings = pipPings.filter(function(pg){ return now - pg.at < 2600; });
     pipPings.forEach(function(pg){
-      var age = (now - pg.at) / 2600, px = dx + pg.x * dw, py = dy + pg.y * dh;
+      var age = (now - pg.at) / 2600, px = mapX(pg.x), py = mapY(pg.y);
       g.strokeStyle = "rgba(96,165,250," + (1 - age) + ")"; g.lineWidth = 5;
       g.beginPath(); g.arc(px, py, 18 + age * 46, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = "rgba(227,200,120," + (1 - age) + ")";
@@ -5397,7 +5483,7 @@
     Object.keys(remotePointers).forEach(function(k){
       var el = remotePointers[k];
       if (!el || !el.classList.contains("show") || typeof el._nx !== "number") return;
-      var px = dx + el._nx * dw, py = dy + el._ny * dh;
+      var px = mapX(el._nx), py = mapY(el._ny);
       var name = (el.querySelector(".tag") || {}).textContent || "زميلك";
       g.fillStyle = "#60a5fa";
       g.beginPath(); g.moveTo(px, py); g.lineTo(px + 26, py + 34); g.lineTo(px + 10, py + 36); g.lineTo(px + 16, py + 52); g.lineTo(px + 6, py + 56); g.lineTo(px, py + 40); g.closePath(); g.fill();
@@ -5408,7 +5494,18 @@
       g.fillStyle = "#fff"; g.textBaseline = "middle";
       g.fillText(name, Math.min(px + 34, W - tw - 18), Math.max(26, py + 50));
     });
-    if (pipLastPointer && now - pipLastPointer.at < 8000){
+    if (ptrZoom.marker){
+      var mx = mapX(ptrZoom.marker.x), my = mapY(ptrZoom.marker.y);
+      g.strokeStyle = "#ff3b30"; g.lineWidth = 6;
+      g.beginPath(); g.arc(mx, my, 34, 0, Math.PI*2); g.stroke();
+      g.beginPath(); g.moveTo(mx-48,my); g.lineTo(mx+48,my); g.moveTo(mx,my-48); g.lineTo(mx,my+48); g.stroke();
+      g.font = "bold 28px sans-serif"; var mt = ptrZoom.marker.name + " — اضغط هنا";
+      var mw = g.measureText(mt).width;
+      g.fillStyle = "#ff3b30"; g.fillRect(Math.max(6,Math.min(W-mw-24,mx-mw/2-12)), Math.min(H-56,my+52), mw+24, 46);
+      g.fillStyle = "#fff"; g.textBaseline = "middle";
+      g.fillText(mt, Math.max(18,Math.min(W-mw-12,mx-mw/2)), Math.min(H-33,my+75));
+    }
+    if (pipLastPointer && now - pipLastPointer.at < 14000){
       var banner = "👆 " + pipLastPointer.name + " يؤشر هنا";
       g.font = "bold 30px sans-serif";
       var bw = g.measureText(banner).width;
@@ -5692,7 +5789,7 @@
         coordChip.textContent = "x: " + myPtr._nx.toFixed(3) + " · y: " + myPtr._ny.toFixed(3);
     }
     if (drawing && drawOn){
-      ctx.strokeStyle = "#e3c878"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
       ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(pos.x, pos.y); ctx.stroke();
       /* REAL in this build: the segment also goes to every peer over the
          room channel (video-fraction coords, like the pointer), throttled. */
@@ -5715,7 +5812,7 @@
     var pos = stagePos(e);
     if (drawOn){
       drawing = true; lastX = pos.x; lastY = pos.y;
-      ctx.fillStyle = "#e3c878"; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, 7); ctx.fill();
+      ctx.fillStyle = "#ff3b30"; ctx.beginPath(); ctx.arc(pos.x, pos.y, 1.8, 0, 7); ctx.fill();
     } else if (roomCode && remoteShareStream){
       if (!pointerOn) setPointer(true);
       pingOnSurface(stageInner, $("remoteVideo"), pos);
