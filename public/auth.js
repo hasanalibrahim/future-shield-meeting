@@ -301,6 +301,7 @@
     rail.innerHTML='<div class="fs-rail-brand">The Future Shield</div>'+
       '<div class="fs-rail-user">'+esc(user.name)+' <span class="fs-role-badge'+(isManager()?"":" member")+'">'+esc(roleLabel(user))+'</span></div>'+
       '<button type="button" class="fs-rail-btn" data-rail="meeting">'+IC.video+' '+L("الاجتماعات","Meetings")+'</button>'+
+      (isManager()?'<button type="button" class="fs-rail-btn" data-rail="recordings">'+IC.video+' '+L("التسجيلات","Recordings")+'</button>':'')+
       '<button type="button" class="fs-rail-btn" data-rail="workspaces">'+IC.folder+' '+L("مساحات العمل","Workspaces")+'</button>'+
       '<div class="fs-rail-sec">'+L("مساحاتي","My workspaces")+'</div><div id="fsRailProjects"></div>'+
       '<button type="button" class="fs-rail-btn" disabled title="'+L("قريبًا","Coming soon")+'">'+IC.cal+' '+L("التقويم — قريبًا","Calendar — soon")+'</button>'+
@@ -311,6 +312,7 @@
       b.addEventListener("click",function(){
         var k=b.getAttribute("data-rail");
         if(k==="meeting"){ var m=$("dashNewMeetingBtn"); if(m)m.click(); }
+        else if(k==="recordings"){ openRecordings(); }
         else if(k==="workspaces"){ openWorkspace(); var p=$("dashProjectsBtn"); if(p)p.click(); }
         else if(k==="upgrade"){ var lb2=$("lobbyView"); if(lb2) lb2.scrollIntoView(); showMode("upgrade");
           var up2=$("fsUpgradePanel"); if(up2) up2.scrollIntoView({behavior:"smooth",block:"center"}); }
@@ -346,6 +348,47 @@
       });
     }
   }
+
+
+  /* FS-RECORDINGS-PAGE: top-level التسجيلات for owner/manager */
+  function openRecordings(highlightId){
+    var old=$("fsRecPanel"); if(old) old.remove();
+    var el=document.createElement("div"); el.id="fsRecPanel";
+    el.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(4,10,24,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px";
+    el.innerHTML='<div style="background:#0d1b33;color:#fff;border:1px solid #2b4a7a;border-radius:18px;max-width:860px;width:100%;padding:22px">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">🎥 '+L("التسجيلات","Recordings")+'</h2>'+
+      '<button type="button" class="mini-btn" id="fsRecClose">✕ '+L("إغلاق","Close")+'</button></div>'+
+      '<p style="opacity:.85">'+L("كل تسجيلات الاجتماعات هنا: المستقلة وداخل المشاريع. التسجيل يبدأ من زر «تسجيل» داخل الاجتماع، وبعد الإيقاف يظهر هنا مباشرة.","All meeting recordings here: standalone and in projects. Start with the Record button inside a meeting; after stopping it appears here.")+'</p>'+
+      '<div id="fsRecList">'+L("جارٍ التحميل…","Loading…")+'</div></div>';
+    document.body.appendChild(el);
+    $("fsRecClose").onclick=function(){el.remove();};
+    el.addEventListener("click",function(e){ if(e.target===el) el.remove(); });
+    fetch("/api/recordings").then(function(r){return r.json();}).then(function(j){
+      var box=$("fsRecList"); if(!box) return;
+      if(!j||!j.ok){ box.innerHTML='<p>'+esc((j&&j.error)||L("تعذر تحميل التسجيلات.","Could not load recordings."))+'</p>'; return; }
+      if(!j.recordings.length){
+        box.innerHTML='<div style="text-align:center;padding:28px;border:1px dashed #2b4a7a;border-radius:14px"><b>'+L("لا توجد تسجيلات محفوظة بعد","No saved recordings yet")+'</b><p>'+L("ادخل اجتماعًا واضغط زر «تسجيل» في شريط الأدوات، ثم أوقفه — وسيظهر التسجيل هنا للتشغيل والتنزيل. ملاحظة: يجب تسجيل الدخول للفريق قبل التسجيل حتى يُحفظ.","Join a meeting and press Record in the toolbar, then stop — it will appear here. You must be logged in as team before recording so it can save.")+'</p></div>';
+        return;
+      }
+      box.innerHTML=j.recordings.map(function(r){
+        var d=r.createdAt?new Date(r.createdAt).toLocaleString():"";
+        var dur=Math.floor((r.durationSec||0)/60)+":"+("0"+((r.durationSec||0)%60)).slice(-2);
+        var mb=Math.round((r.size||0)/1024/1024*10)/10;
+        return '<div data-rec="'+esc(r.fileId)+'" style="border:1px solid '+(highlightId===r.fileId?"#e8b93e":"#2b4a7a")+';border-radius:14px;padding:14px;margin:12px 0">'+
+          '<b>'+esc(r.projectName||"")+'</b> · '+esc(d)+' · '+dur+' · '+mb+' MB'+(r.by?' · '+esc(r.by):"")+
+          '<video controls preload="metadata" style="width:100%;max-height:340px;border-radius:12px;margin-top:10px;background:#000" src="'+esc(r.url)+'"></video>'+
+          '<div style="margin-top:8px"><a class="mini-btn" href="'+esc(r.url)+'&download=1" download>'+L("تنزيل","Download")+'</a> '+
+          '<button type="button" class="mini-btn danger-mini" data-del="'+esc(r.fileId)+'">'+L("حذف","Delete")+'</button></div></div>';
+      }).join("");
+      box.querySelectorAll("[data-del]").forEach(function(b){ b.onclick=function(){
+        if(!confirm(L("حذف هذا التسجيل نهائيًا؟","Delete this recording permanently?"))) return;
+        fetch("/api/files/"+encodeURIComponent(b.getAttribute("data-del")),{method:"DELETE"})
+          .then(function(){ openRecordings(); });
+      };});
+      if(highlightId){ var t=box.querySelector('[data-rec="'+highlightId+'"]'); if(t) t.scrollIntoView({behavior:"smooth",block:"center"}); }
+    }).catch(function(){ var box=$("fsRecList"); if(box) box.textContent=L("تعذر تحميل التسجيلات.","Could not load recordings."); });
+  }
+  window.__fsmOpenRecordings=openRecordings;
 
   function openWorkspace(){
     if (!user){ showMode("login"); return; }

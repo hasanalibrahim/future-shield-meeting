@@ -889,6 +889,27 @@ const httpServer = http.createServer(async (req, res) => {
       const saved = saveWorkspace(ws);
       return sendJson(res, 200, { ok: true, plan: planOf(saved) });
     }
+    /* FS-RECORDINGS-PAGE 2026-12-27: all recordings in one place,
+       owner/manager only. Metadata only here; file bytes via /api/files. */
+    if (url.pathname === '/api/recordings' && req.method === 'GET') {
+      const u = requireAuth(req, res); if (!u) return;
+      if (!isMgrRole(u.role)) return sendJson(res, 403, { ok:false, error:'التسجيلات للمالك والمسؤول فقط.' });
+      const ws = loadWsFor(u); const out=[];
+      ws.projects.forEach(p=>{
+        const byFile={};
+        (p.meetings||[]).forEach(m=>{ if(m.recording&&m.recording.fileId) byFile[m.recording.fileId]=m.recording; });
+        (p.files||[]).forEach(f=>{
+          if(f.kind!=='recording' && !/^recording-/i.test(f.name||'')) return;
+          const r=byFile[f.id]||{};
+          out.push({fileId:f.id,name:f.name,size:f.size||r.size||0,createdAt:f.createdAt||r.startedAt||0,
+            durationSec:r.durationSec||0,by:r.by||f.uploader||'',projectId:p.id,
+            projectName:p.system?'اجتماع مستقل':(p.name||''),url:'/api/files/'+f.id});
+        });
+      });
+      out.sort((a,b)=>b.createdAt-a.createdAt);
+      return sendJson(res,200,{ok:true,recordings:out,count:out.length,
+        totalBytes:out.reduce((n,x)=>n+(x.size||0),0)});
+    }
     /* ---------- FS-BATCH2: Workspace + Files API (FS-AUTH gated) ---------- */
     if (url.pathname === '/api/workspace' && req.method === 'GET') {
       const u = requireAuth(req, res); if (!u) return;
@@ -1139,6 +1160,12 @@ const httpServer = http.createServer(async (req, res) => {
       if ((fileKind === 'recording' || /^recording-.*\.(webm|mp4)$/i.test(origName)) && !effectiveFeatures(ws,u).recording)
         return sendJson(res, 403, { ok: false, planRequired: true, error: 'تسجيل الاجتماعات متاح في الخطة الاحترافية. اطلب الترقية لتفعيله.' });
       let proj = ws.projects.find(x => x.id === projectId);
+      if (!proj && projectId === 'general' && isMgrRole(u.role)) {
+        proj = { id:'general', name:'ملفات الاجتماعات', description:'تسجيلات الاجتماعات المستقلة', color:'gold', system:true,
+          createdAt:Date.now(), createdBy:'النظام', updatedAt:Date.now(), tasks:[], notes:[], links:[], files:[], meetings:[], members:[],
+          permissions:{canStart:true,canShare:true,canManage:true} };
+        ws.projects.unshift(proj);
+      }
       if (!proj) return sendJson(res, 404, { ok: false, error: 'المشروع غير موجود.' });
       if (!visibleProject(ws, proj, u.email) && !(proj.system && isMgrRole(u.role)))
         return sendJson(res, 403, { ok: false, error: 'هذا المشروع ليس من مشاريعك.' });

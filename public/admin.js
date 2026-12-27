@@ -457,6 +457,11 @@
       toast(L("التسجيل للمدير أو مضيف الاجتماع فقط.", "Recording is for the manager or meeting host only."));
       return;
     }
+    if (!window.__fsmAuthUser){
+      toast(L("سجّل الدخول للفريق أولًا (زر «تسجيل الدخول للفريق» في الصفحة الأولى) — بدون دخول لا يُحفظ التسجيل ويضيع. أنشئ حساب المالك أول مرة إن لم يوجد حساب.",
+              "Log in as team first — without login the recording cannot save and is lost."));
+      return;
+    }
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream){
       toast(L("متصفحك لا يدعم التسجيل — جرّب Chrome أو Edge على الكمبيوتر.", "Your browser does not support recording — try Chrome or Edge on desktop."));
       return;
@@ -537,30 +542,17 @@
     var isGeneral = !pid || pid === "general";
     var el = document.createElement("div"); el.id = "fsmRecSaved"; el.className = "adm-rec-saved";
     el.innerHTML = "<b>" + esc(L("انحفظ التسجيل ✓", "Recording saved ✓")) + "</b> " +
-      esc(isGeneral ? L("في «التسجيلات العامة» بقسم مساحات العمل.", "In General recordings in Workspaces.")
-                    : L("داخل المشروع، تبويب «الاجتماعات».", "Inside the project, Meetings tab.")) +
+      esc(L("في قسم «التسجيلات» في الشريط الجانبي.", "In the Recordings section in the sidebar.")) +
       ' <button class="mini-btn" type="button" id="fsmRecOpen">' + esc(L("افتح التسجيل", "Open recording")) + "</button>" +
       ' <button class="mini-btn" type="button" id="fsmRecClose">✕</button>';
     document.body.appendChild(el);
     $("fsmRecClose").addEventListener("click", function(){ el.remove(); });
     $("fsmRecOpen").addEventListener("click", function(){
       el.remove();
-      var go = function(){
-        var w = ws();
-        if (w && w.openProject) w.openProject(pid);
-        setTimeout(function(){
-          var tab = document.querySelector('[data-tab="meetings"]'); if (tab) tab.click();
-          renderMeetings();
-          var rec = document.querySelector(".adm-recording");
-          if (rec) rec.scrollIntoView({ behavior: "smooth", block: "center" });
-        }, 350);
-      };
-      if (document.body.getAttribute("data-screen") === "meeting" && window.FSM && FSM.leaveRoom)
-        FSM.leaveRoom({ returnTo: "project", returnProjectId: pid, then: go });
-      else go();
-      setTimeout(go, 900);
+      var fid = pendingRecording && pendingRecording.fileId;
+      if (window.__fsmOpenRecordings) window.__fsmOpenRecordings(fid);
     });
-    setTimeout(function(){ if (el.parentNode) el.remove(); }, 30000);
+    setTimeout(function(){ if (el.parentNode) el.remove(); }, 60000);
   }
   function saveRecording(){
     var type = (recChunks[0] && recChunks[0].type) || "video/webm";
@@ -598,7 +590,7 @@
       }
       savedToast(pid);
     }).catch(function(){
-      toast(L("تعذر حفظ التسجيل على الخادم (قد يكون الحجم أو التخزين المؤقت) — جرّب تسجيلًا أقصر.", "Could not save the recording on the server (size or temporary storage) — try a shorter recording."));
+      toast(L("لم يُحفظ التسجيل! تأكد أنك مسجّل الدخول للفريق، ثم جرّب تسجيلًا أقصر. التسجيلات المحفوظة تظهر في قسم «التسجيلات» بالشريط الجانبي.", "Recording NOT saved! Make sure you are logged in as team, then try a shorter recording."));
     });
   }
   window.addEventListener("fsm-recording", function(e){
