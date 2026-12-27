@@ -1652,3 +1652,5 @@ body:has(.stage-card.theatre) .topbar{ visibility:hidden; }
 .leave-confirm-card h2{margin:0 0 8px;font-size:1.15rem}
 .leave-confirm-actions{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
 .pill-btn.danger{background:#e5484d;color:#fff;border-color:#e5484d}
+
+.pip-prompt-btn{width:100%;margin:8px 0;font-size:1rem;padding:12px}

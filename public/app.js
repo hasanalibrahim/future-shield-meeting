@@ -3729,7 +3729,7 @@
         var enc = prm.encodings[0];
         if (kind === "mic"){ enc.maxBitrate = pr.audioCap; enc.priority = "high"; enc.networkPriority = "high"; enc.active = true; }
         else if (kind === "share"){ enc.maxBitrate = pr.shareCap; enc.maxFramerate = pr.shareFps; enc.priority = "medium"; enc.networkPriority = "medium"; enc.active = true; prm.degradationPreference = "maintain-resolution"; }
-        else { enc.maxBitrate = pr.camCap; enc.maxFramerate = pr.camFps; enc.priority = "low"; enc.networkPriority = "low"; enc.active = !audioOnlyMode; prm.degradationPreference = "maintain-framerate"; }
+        else { enc.maxBitrate = Math.round(pr.camCap * ((shareStream || remoteShareStream) ? 0.6 : 1)); enc.maxFramerate = pr.camFps; enc.priority = "low"; enc.networkPriority = "low"; enc.active = !audioOnlyMode; prm.degradationPreference = "maintain-framerate"; }
         sn.setParameters(prm).catch(function(){});
       } catch(e){}
     });
@@ -3824,18 +3824,37 @@
             var vLost = Math.max(0, (st.packetsLost || 0) - (prev.packetsLost || 0));
             if (prev.packetsReceived !== undefined && vRecv + vLost > 0) m.videoLoss = vLost / (vRecv + vLost);
           }
+          if (st.type === "outbound-rtp" && kind === "share" && dir === "out"){
+            var dSent = Math.max(0, (st.packetsSent || 0) - (prev.packetsSent || 0));
+            if (prev.packetsSent !== undefined) m.shareSentDelta = dSent;
+          }
           if (st.type === "remote-inbound-rtp"){
             if (st.fractionLost !== undefined) m.fractionLost = Math.max(m.fractionLost || 0, st.fractionLost);
             if (st.roundTripTime !== undefined) m.rtt = Math.max(m.rtt || 0, st.roundTripTime);
           }
           if (st.type === "candidate-pair" && (st.nominated || st.selected) && st.currentRoundTripTime !== undefined)
             m.rtt = Math.max(m.rtt || 0, st.currentRoundTripTime);
-          statsPrev[prevKey] = { packetsReceived: st.packetsReceived, packetsLost: st.packetsLost };
+          statsPrev[prevKey] = { packetsReceived: st.packetsReceived, packetsLost: st.packetsLost, packetsSent: st.packetsSent };
         });
       }).catch(function(){});
     });
     Promise.all(jobs).then(function(){
       var worst = "good";
+      /* Endurance watchdog: share sending no packets -> re-push share only. */
+      if (shareStream && !shareTrackDead()){
+        var anySent = false, anyShareStats = false;
+        Object.keys(perPeer).forEach(function(id){ if (perPeer[id].shareSentDelta !== undefined){ anyShareStats = true; if (perPeer[id].shareSentDelta > 0) anySent = true; } });
+        if (anyShareStats && !anySent){
+          window.__fsmShareStall = (window.__fsmShareStall || 0) + 1;
+          if (window.__fsmShareStall >= 3 && Date.now() - (window.__fsmShareRepushAt || 0) > 30000){
+            window.__fsmShareRepushAt = Date.now(); window.__fsmShareStall = 0;
+            Object.keys(peers).forEach(function(id){ startOutgoing(id, shareStream, "share", true); });
+            showToast("أعدنا إرسال مشاركة الشاشة تلقائيًا دون مغادرة الاجتماع");
+          }
+        } else window.__fsmShareStall = 0;
+      }
+      window.__fsmStatsTicks = (window.__fsmStatsTicks || 0) + 1;
+      if (window.__fsmStatsTicks % 20 === 0) applyMediaProfile(); /* minute re-tune for long sessions */
       Object.keys(perPeer).forEach(function(id){
         var q = qualityOf(perPeer[id]);
         updateTileQuality(id, q);
@@ -4794,7 +4813,10 @@
      the video's actually-displayed rectangle (letterbox-corrected), so a
      pointer lands on the exact same spot of the same screen on both sides,
      in both directions, with the owner's name and color. */
+  var pipDrawSegments = [], pipPings = [], pipLoopInt = null, pipLastPointer = null;
   function presenterDrawSegment(d){
+    pipDrawSegments.push({ x1:d.from2.x, y1:d.from2.y, x2:d.to.x, y2:d.to.y, at:Date.now() });
+    if (pipDrawSegments.length > 400) pipDrawSegments.splice(0, pipDrawSegments.length - 400);
     var wrap = $("presenterShareWrap"), pc = $("presenterDrawCanvas");
     if (!wrap || !pc || !shareStream) return;
     var w = wrap.clientWidth || 0, h = wrap.clientHeight || 0;
@@ -4809,6 +4831,7 @@
     pctx.stroke();
   }
   function clearPresenterDraw(){
+    pipDrawSegments = [];
     var pc = $("presenterDrawCanvas");
     if (pc){ var pctx = pc.getContext("2d"); if (pctx) pctx.clearRect(0, 0, pc.width, pc.height); }
   }
@@ -4837,6 +4860,9 @@
   var _ptrAlertAt = 0;
   function alertPointer(name, nx, ny, isClick){
     if (!shareStream) return;
+    pipPings.push({ x:nx, y:ny, name:name, at:Date.now(), click:!!isClick });
+    if (pipPings.length > 12) pipPings.shift();
+    pipLastPointer = { name:name, x:nx, y:ny, at:Date.now() };
     var panel = $("presenterPanel");
     if (panel){
       panel.classList.remove("hidden", "collapsed");
@@ -4902,6 +4928,7 @@
        even when the presenter window is collapsed (pointer then sits
        on the share tile). */
     presenterPtrChip(d.name || "زميلك", key);
+    pipLastPointer = { name:d.name || "زميلك", x:d.x, y:d.y, at:Date.now() };
     if (shareStream && !showRemotePointer._alerted){ showRemotePointer._alerted = 1; alertPointer(d.name || "زميلك", d.x, d.y, false); setTimeout(function(){ showRemotePointer._alerted = 0; }, 8000); }
     clearTimeout(el._hideT);
     el._hideT = setTimeout(function(){ hideRemotePointer(key); }, 6000);
@@ -5115,6 +5142,9 @@
       broadcastLocalStream(stream, "share"); applyMediaProfile();
       announcePresence();
       showTag("أنت مباشر — مشاركة الشاشة تعمل");
+      var _pp = $("presenterPanel"); if (_pp) _pp.classList.remove("hidden", "collapsed");
+      showToast("افتح النافذة العائمة لترى التأشير فوق عملك — زرها في نافذة المشاركة");
+      say("أنت تشارك شاشتك. اضغط «افتح النافذة العائمة لترى التأشير» لتبقى نافذة صغيرة فوق تطبيقاتك فيها مؤشر زملائك ورسمهم وأسماؤهم، أو ابقَ مع النافذة الجانبية داخل الاجتماع.");
       say(fsmT("mtg.s_shareLive", "أنت مباشر الآن — تشارك شاشتك فعليًا، وشاشتك تصل الآن لكل من في الغرفة نفسها من أي جهاز. فعّل «المؤشر المباشر» وحرّك الماوس فوق الشاشة لتشير أمامهم في المكان نفسه."));
       var track = stream.getVideoTracks()[0]; if (track) { try { track.contentHint = "detail"; } catch(e){} }
       if (track) track.addEventListener("ended", function(){
@@ -5145,6 +5175,8 @@
     shareStarting = false;
     if (shareStartWatchdog){ clearTimeout(shareStartWatchdog); shareStartWatchdog = null; }
     if (shareHealthInt){ clearInterval(shareHealthInt); shareHealthInt = null; }
+    stopPipLoop(); pipDrawSegments = []; pipPings = []; pipLastPointer = null;
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(function(){});
     stopBroadcastStream("share");
     if (shareStream){ shareStream.getTracks().forEach(function(t){ t.stop(); }); shareStream = null; }
     shareVideo.srcObject = null;
@@ -5333,37 +5365,90 @@
     function up(){ document.removeEventListener("pointermove",move); document.removeEventListener("pointerup",up); layoutPointers(); }
     document.addEventListener("pointermove",move); document.addEventListener("pointerup",up);
   });
-  $("presenterPipBtn").addEventListener("click", function(){
+  /* FS-PIP-COMPOSITE: floating window = shared screen + pen drawing +
+     named pointers + click pings composited on a canvas, so the sharer
+     sees pointing while working in other apps. Raw share PiP alone hid
+     every overlay. */
+  function drawPipFrame(){
+    var cv = $("pipCanvas"); if (!cv || !shareStream) return;
+    var g = cv.getContext("2d"); if (!g) return;
+    var W = cv.width, H = cv.height;
+    g.fillStyle = "#0a101c"; g.fillRect(0, 0, W, H);
     var v = $("presenterShareVideo");
+    var vw = v && v.videoWidth, vh = v && v.videoHeight;
+    if (!vw || !vh) return;
+    var scale = Math.min(W / vw, H / vh), dw = vw * scale, dh = vh * scale;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2;
+    try { g.drawImage(v, dx, dy, dw, dh); } catch(e){ return; }
+    var now = Date.now();
+    pipDrawSegments = pipDrawSegments.filter(function(sg){ return now - sg.at < 120000; });
+    g.strokeStyle = "#e3c878"; g.lineWidth = 4; g.lineCap = "round"; g.lineJoin = "round";
+    pipDrawSegments.forEach(function(sg){
+      g.beginPath(); g.moveTo(dx + sg.x1 * dw, dy + sg.y1 * dh); g.lineTo(dx + sg.x2 * dw, dy + sg.y2 * dh); g.stroke();
+    });
+    pipPings = pipPings.filter(function(pg){ return now - pg.at < 2600; });
+    pipPings.forEach(function(pg){
+      var age = (now - pg.at) / 2600, px = dx + pg.x * dw, py = dy + pg.y * dh;
+      g.strokeStyle = "rgba(96,165,250," + (1 - age) + ")"; g.lineWidth = 5;
+      g.beginPath(); g.arc(px, py, 18 + age * 46, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = "rgba(227,200,120," + (1 - age) + ")";
+      g.strokeRect(px - 70, py - 44, 140, 88);
+    });
+    Object.keys(remotePointers).forEach(function(k){
+      var el = remotePointers[k];
+      if (!el || !el.classList.contains("show") || typeof el._nx !== "number") return;
+      var px = dx + el._nx * dw, py = dy + el._ny * dh;
+      var name = (el.querySelector(".tag") || {}).textContent || "زميلك";
+      g.fillStyle = "#60a5fa";
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px + 26, py + 34); g.lineTo(px + 10, py + 36); g.lineTo(px + 16, py + 52); g.lineTo(px + 6, py + 56); g.lineTo(px, py + 40); g.closePath(); g.fill();
+      g.font = "bold 26px sans-serif";
+      var tw = g.measureText(name).width;
+      g.fillStyle = "rgba(10,16,28,.92)";
+      g.fillRect(Math.min(px + 24, W - tw - 28), Math.max(6, py + 30), tw + 20, 40);
+      g.fillStyle = "#fff"; g.textBaseline = "middle";
+      g.fillText(name, Math.min(px + 34, W - tw - 18), Math.max(26, py + 50));
+    });
+    if (pipLastPointer && now - pipLastPointer.at < 8000){
+      var banner = "👆 " + pipLastPointer.name + " يؤشر هنا";
+      g.font = "bold 30px sans-serif";
+      var bw = g.measureText(banner).width;
+      g.fillStyle = "#e3c878"; g.fillRect((W - bw) / 2 - 16, 12, bw + 32, 48);
+      g.fillStyle = "#1a1405"; g.textBaseline = "middle";
+      g.fillText(banner, (W - bw) / 2, 37);
+    }
+  }
+  function stopPipLoop(){ if (pipLoopInt){ clearInterval(pipLoopInt); pipLoopInt = null; } }
+  function openFloatingPip(){
     var st = $("presenterStatus");
-    function pipFail(msg){
-      if (st) st.textContent = msg;
-      say(fsmTf("mtg.s_popoutFail2", "النافذة العائمة لم تعمل. " + msg, { msg: msg }));
-    }
-    if (!v || !shareStream){
-      pipFail("لا توجد مشاركة شاشة الآن.");
-      return;
-    }
+    function pipFail(msg){ if (st) st.textContent = msg; say("النافذة العائمة لم تعمل. " + msg); }
+    if (!shareStream){ pipFail("لا توجد مشاركة شاشة الآن — شارك شاشتك أولًا."); return; }
     if (document.pictureInPictureElement){
       document.exitPictureInPicture().catch(function(){});
       if (st) st.textContent = "أُغلقت النافذة العائمة.";
       return;
     }
-    if (!v.requestPictureInPicture){
-      pipFail("النافذة العائمة غير متاحة هنا. جرّب Chrome أو Edge على الكمبيوتر.");
+    var cv = $("pipCanvas"), pv = $("pipVideo");
+    if (!cv || !pv || !cv.captureStream || !pv.requestPictureInPicture){
+      pipFail("النافذة العائمة غير متاحة هنا. جرّب Chrome أو Edge على الكمبيوتر، أو استخدم النافذة الجانبية داخل الاجتماع.");
       return;
     }
-    try {
-      var pr = v.requestPictureInPicture();
-      if (pr && pr.then) pr.then(function(){
-        if (st) st.textContent = "النافذة العائمة تعمل الآن.";
-      }).catch(function(err){
-        pipFail("تعذر فتح النافذة العائمة. حاول مرة أخرى.");
-      });
-    } catch(err){
-      pipFail("تعذر فتح النافذة العائمة. حاول مرة أخرى.");
-    }
-  });
+    drawPipFrame();
+    if (!pv.srcObject) pv.srcObject = cv.captureStream(15);
+    stopPipLoop();
+    pipLoopInt = setInterval(drawPipFrame, 66);
+    var playP = pv.play(); if (playP && playP.catch) playP.catch(function(){});
+    pv.requestPictureInPicture().then(function(){
+      if (st) st.textContent = "النافذة العائمة تعمل فوق تطبيقاتك — المؤشر والقلم والاسم يظهرون فيها.";
+      say("النافذة العائمة تعمل الآن فوق تطبيقاتك. اعمل بصورة طبيعية، ومؤشر زملائك ورسمهم بالقلم ونقراتهم وأسماؤهم تظهر فيها كبيرة.");
+    }).catch(function(){
+      stopPipLoop();
+      pipFail("تعذر فتح النافذة العائمة. اضغط الزر مرة أخرى، أو استخدم النافذة الجانبية داخل الاجتماع.");
+    });
+    pv.onleavepictureinpicture = function(){ stopPipLoop(); };
+  }
+  $("presenterPipBtn").addEventListener("click", openFloatingPip);
+  var _pipPrompt = $("pipPromptBtn");
+  if (_pipPrompt) _pipPrompt.addEventListener("click", openFloatingPip);
   /* Drag the presenter panel by its header; it stays inside the viewport. */
   (function(){
     var head = $("presenterHead"), panel = $("presenterPanel");
