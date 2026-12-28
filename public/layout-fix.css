@@ -1,0 +1,92 @@
+/* FS-LAYOUT-FIX 2026-12-27 — Hasan: sections must never cover the top bar;
+   exit / back / record always reachable; mobile and desktop spacing equal.
+   Loaded LAST. CSS only: no feature removed, share/pointer/audio untouched.
+   Layer order: content < sheets/panels (55-90) < handles (150)
+   < top bar + toolbar + app nav (320) < true modals (400-500). */
+:root{
+  --fs-topbar-h:56px;
+  --fs-gap:12px;
+  --fs-safe-t:env(safe-area-inset-top,0px);
+  --fs-safe-b:env(safe-area-inset-bottom,0px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{overflow-x:clip}
+img,video,canvas{max-width:100%}
+
+/* ---- meeting: top bar and toolbar always on top, always reachable ---- */
+body[data-screen="meeting"] .topbar{
+  position:relative;z-index:320;flex:none;
+  height:var(--fs-topbar-h);min-height:var(--fs-topbar-h);
+  padding-inline:12px;gap:8px;overflow:visible;
+}
+body[data-screen="meeting"] .toolbar{position:relative;z-index:320}
+body[data-screen="meeting"] .leave-btn,
+body[data-screen="meeting"] #recordBtn{min-height:44px;flex:none}
+body[data-screen="meeting"] .wrap{padding-inline:12px}
+
+/* backdrops start BELOW the top bar: leave/back stay clickable */
+.side-backdrop,.more-backdrop{top:calc(var(--fs-topbar-h) + var(--fs-safe-t));bottom:0}
+
+/* side panel: never reaches the top bar on any width */
+@media (min-width:641px) and (max-width:1100px){
+  #roomAside{top:calc(var(--fs-topbar-h) + 8px);bottom:8px;height:auto;
+    max-height:calc(100dvh - var(--fs-topbar-h) - 16px);
+    inset-inline-end:8px;border-radius:20px}
+}
+@media (max-width:640px){
+  #roomAside{inset-inline:8px;width:auto;bottom:8px;
+    max-height:min(62dvh,calc(100dvh - var(--fs-topbar-h) - 24px));
+    border-radius:20px;padding-bottom:8px}
+  .more-sheet{max-height:calc(100dvh - var(--fs-topbar-h) - 24px);overflow-y:auto}
+}
+.more-sheet{max-height:calc(100dvh - var(--fs-topbar-h) - 24px);overflow-y:auto}
+.presenter-panel{max-height:calc(100dvh - var(--fs-topbar-h) - 120px);overflow:auto}
+.room-info-pop{max-height:calc(100dvh - var(--fs-topbar-h) - 24px);overflow:auto}
+
+/* theatre/fullscreen stage stays under the bars so exit remains reachable */
+.stage-card.theatre,.stage-card:fullscreen{z-index:90}
+
+/* bar handles below the bars they move; phone: docked to the end edge,
+   not centred over stage content */
+.bar-handle{z-index:150}
+.bar-edge{z-index:140}
+@media (max-width:560px){
+  .bar-handle{left:auto;inset-inline-end:10px;transform:none;min-width:0;padding-inline:14px}
+  .bar-handle-top{top:calc(var(--fs-topbar-h) + 6px)}
+  body.hide-top .bar-handle-top{top:6px}
+}
+
+/* notices and recording indicator sit below the top bar, never over
+   leave/record; indicator is display-only */
+.toasts{top:calc(var(--fs-topbar-h) + 10px + var(--fs-safe-t));z-index:310;pointer-events:none}
+.adm-rec-ind{top:calc(var(--fs-topbar-h) + 10px + var(--fs-safe-t));z-index:310;pointer-events:none}
+.adm-rec-saved{bottom:calc(96px + var(--fs-safe-b));z-index:310}
+
+/* true modals keep their own close buttons; card scrolls inside */
+.adm-modal{padding:calc(var(--fs-topbar-h) + 14px) 14px 14px}
+.adm-card{max-height:calc(100dvh - var(--fs-topbar-h) - 36px);overflow:auto}
+.dialog-back{padding:calc(var(--fs-topbar-h) + 14px) 14px 14px}
+.dialog-back>*{max-height:calc(100dvh - var(--fs-topbar-h) - 36px);overflow:auto}
+.waiting-view{padding:16px}
+.waiting-view>*{max-height:calc(100dvh - 32px);overflow:auto}
+.leave-confirm{padding:16px}
+
+/* ---- dashboard / project: nav sticky, back reachable, even spacing ---- */
+.app-nav{position:sticky;top:8px;z-index:320;margin:12px 0 14px;padding:10px 12px;gap:10px}
+#wsBackBtn,.fs-back-btn,.mini-btn{min-height:44px}
+.ws-section,.meeting-entry,.fs-team-box,.pr-card,.how-section,.features-section{
+  scroll-margin-top:calc(var(--fs-topbar-h) + 28px)}
+.layout{gap:var(--fs-gap)}
+#roomAside .panel{padding:14px}
+@media (max-width:760px){
+  /* bottom rail must not cover section content or back buttons */
+  body.fs-logged[data-screen="dashboard"],
+  body.fs-logged[data-screen="project"]{padding-bottom:calc(84px + var(--fs-safe-b))}
+  .fs-rail{padding-bottom:calc(8px + var(--fs-safe-b));z-index:320}
+  .ws-toasts{bottom:calc(84px + var(--fs-safe-b))}
+  .app-nav{top:6px;border-radius:14px}
+  .meeting-entry,.fs-team-box{padding:16px}
+}
+@media (min-width:761px){
+  .wrap{padding-inline:16px}
+}
