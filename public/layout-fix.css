@@ -90,3 +90,27 @@ body[data-screen="meeting"] .wrap{padding-inline:12px}
 @media (min-width:761px){
   .wrap{padding-inline:16px}
 }
+
+/* FS-PANEL-X-FIX 2026-12-27 evening — Hasan on mobile: entering chat/more,
+   the top bar covered the X close/back button. Root cause: meeting rule
+   #roomAside{height:100%} outranked the mobile sheet max-height, so the
+   fixed panel stretched to the very top and its header/X sat under the
+   top bar (z320 > panel z60). Panels now start BELOW the top bar and
+   their headers stick, so X is always visible and tappable. */
+@media (max-width:640px){
+  body[data-screen="meeting"] #roomAside{
+    top:calc(var(--fs-topbar-h) + var(--fs-safe-t) + 8px);
+    bottom:8px;height:auto;max-height:none;
+  }
+  .more-sheet{max-height:calc(100dvh - var(--fs-topbar-h) - var(--fs-safe-t) - 16px)}
+}
+@media (min-width:641px) and (max-width:1100px){
+  body[data-screen="meeting"] #roomAside{height:auto}
+}
+/* panel headers stick inside their panel; X never scrolls away */
+#roomAside .side-tabs{position:sticky;top:0;z-index:5;background:var(--surface-1);flex:none}
+.more-head{position:sticky;top:0;z-index:5;background:var(--surface-1)}
+.side-close{width:48px;min-width:48px;min-height:48px;flex:none}
+/* top-bar dropdowns open below the bar and above it in layer order */
+.room-info-pop{z-index:400;top:calc(100% + 8px)}
+.leave-confirm{z-index:500;padding-top:calc(var(--fs-topbar-h) + var(--fs-safe-t) + 14px)}
